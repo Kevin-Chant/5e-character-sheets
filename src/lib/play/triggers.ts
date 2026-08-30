@@ -1,8 +1,9 @@
-import { FIELD } from "src/lib/data/data-definitions";
+import { FIELD, StatKey } from "src/lib/data/data-definitions";
 import { charPath, updateAt } from "src/lib/cursor";
 import { UpdateAction } from "src/lib/hooks/reducers/actions";
 import { calculateCustomFormula } from "src/lib/formula";
-import { rollPoolRestore } from "src/lib/mechanics/resolve";
+import { maxHpValue, rollPoolRestore } from "src/lib/mechanics/resolve";
+import { modifier } from "src/lib/rules";
 import {
   Character,
   LimitedUseAbility,
@@ -11,7 +12,8 @@ import {
 } from "src/lib/types";
 
 // Event-based recharge (Dawn, Initiative) that rest.ts doesn't cover.
-// Restores pools only; other trigger effects belong in `Effect`, not here.
+// Restores pools, plus the few feature heals declared in `TRIGGER_HEALS`;
+// click-driven effects belong in `Effect`, not here.
 
 export type TriggerEvent = RechargeEvent;
 
@@ -109,6 +111,22 @@ export function tickDawn(
   return { updates: [updateAt(path.k("expended"), back.newExpended)], ...back };
 }
 
+// Feature-driven heals a turn boundary fires, keyed by feature title like the
+// mechanics catalog. Survivor's gate is 5e's own: half HP or less, not at 0.
+const TRIGGER_HEALS: {
+  feature: string;
+  event: TriggerEvent;
+  amount: (character: Character) => number;
+  onlyBelowHalfHp?: boolean;
+}[] = [
+  {
+    feature: "Survivor",
+    event: "startOfTurn",
+    amount: (c) => 5 + modifier(c.stats[StatKey.con]),
+    onlyBelowHalfHp: true,
+  },
+];
+
 export interface TriggerChange {
   key: string;
   label: string;
@@ -188,6 +206,28 @@ export function planTrigger(
         : `Restored ${restored} of ${total}`,
     });
   });
+
+  const titles = new Set(
+    character.features.map((f) => f.title.trim().toLowerCase()),
+  );
+  for (const heal of TRIGGER_HEALS) {
+    if (heal.event !== event || !titles.has(heal.feature.toLowerCase()))
+      continue;
+    const maxHp = maxHpValue(character);
+    if (
+      heal.onlyBelowHalfHp &&
+      (character.currHp <= 0 || character.currHp * 2 > maxHp)
+    )
+      continue;
+    const healed = Math.min(heal.amount(character), maxHp - character.currHp);
+    if (healed <= 0) continue;
+    updates.push(updateAt(charPath(FIELD.currHp), character.currHp + healed));
+    changes.push({
+      key: `heal:${heal.feature}`,
+      label: heal.feature,
+      detail: `Regained ${healed} HP — now ${character.currHp + healed} of ${maxHp}`,
+    });
+  }
 
   return { event, updates, changes };
 }

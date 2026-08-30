@@ -704,6 +704,14 @@
   gap: var(--space-2);
 }
 
+/* Advisory line under the slots (Vigilant Defender). */
+.turn-economy-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 /* A slot is a block you spend, so it reads as a physical thing with a state —
    not a checkbox with a caption. Spent is communicated three ways at once
    (weight, opacity, a struck name) because it is glanced at, never studied. */

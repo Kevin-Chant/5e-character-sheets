@@ -1,4 +1,5 @@
 import classNames from "classnames";
+import { useCharacter } from "src/lib/hooks/use-character";
 import { useEncounter } from "src/lib/hooks/use-encounter";
 import {
   ECONOMY_SLOTS,
@@ -9,10 +10,14 @@ import { useTurnFlow } from "src/lib/play/use-turn-flow";
 
 // Action/bonus action/reaction, as slots that empty as they're used.
 export default function TurnEconomy({ turn }: { turn: PlayTurn }) {
+  const { character } = useCharacter();
   const { inCombat, current, self } = useEncounter();
   const { advance } = useTurnFlow();
   // On your turn "End turn" advances the order; off-turn it only clears the slots.
   const myTurn = inCombat && !!current && !!self && current.id === self.id;
+  const vigilantDefender = (character?.features ?? []).some(
+    (f) => f.title.trim().toLowerCase() === "vigilant defender",
+  );
   return (
     <div className="turn-economy">
       <div className="row turn-economy-slots">
@@ -52,6 +57,12 @@ export default function TurnEconomy({ turn }: { turn: PlayTurn }) {
       >
         End turn
       </button>
+      {vigilantDefender && (
+        <p className="turn-economy-note">
+          Vigilant Defender: opportunity attacks use your special once-per-turn
+          reaction, not this one.
+        </p>
+      )}
     </div>
   );
 }

@@ -273,3 +273,40 @@ describe("planTrigger with a declarative event recharge", () => {
     expect(hasTriggerFor(relentless(0), "combatStart")).toBe(true);
   });
 });
+
+describe("planTrigger feature heals — Survivor", () => {
+  const champion = (currHp: number) => {
+    const character = characterWith([]);
+    character.features.push({ title: "Survivor", titleFormulas: [] });
+    character.stats.con = 16; // +3 → regains 8
+    character.maxHp = 100;
+    character.currHp = currHp;
+    return character;
+  };
+
+  it("heals 5 + CON at the start of your turn while at half or less", () => {
+    const plan = planTrigger(champion(40), "startOfTurn");
+    expect(plan.updates).toHaveLength(1);
+    expect(plan.updates[0].payload.value).toBe(48);
+    expect(plan.changes).toEqual([
+      {
+        key: "heal:Survivor",
+        label: "Survivor",
+        detail: "Regained 8 HP — now 48 of 100",
+      },
+    ]);
+  });
+
+  it("does nothing above half, at 0, or on other events", () => {
+    expect(planTrigger(champion(60), "startOfTurn").changes).toEqual([]);
+    expect(planTrigger(champion(0), "startOfTurn").changes).toEqual([]);
+    expect(planTrigger(champion(40), "combatStart").changes).toEqual([]);
+  });
+
+  it("never overshoots the maximum", () => {
+    const c = champion(5);
+    c.maxHp = 10; // half is 5, so the gate admits; 5 + CON would overshoot
+    const plan = planTrigger(c, "startOfTurn");
+    expect(plan.updates[0].payload.value).toBe(10);
+  });
+});
