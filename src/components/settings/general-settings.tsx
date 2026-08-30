@@ -7,6 +7,7 @@ import { useSharingSessions } from "src/lib/hooks/use-sharing-session";
 import InputField from "../input-field";
 import IdentityFields from "../identity-fields";
 import AutosaveSettings from "./autosave-settings";
+import LiveSessionsSettings from "./live-sessions-settings";
 import SettingsSection from "./settings-section";
 import SidecarHealthCheck from "./sidecar-health-check";
 import Select from "src/components/select";
@@ -64,6 +65,8 @@ export default function GeneralSettings() {
           Auto-connect shared Drive characters
         </label>
       </SettingsSection>
+
+      <LiveSessionsSettings />
 
       <SettingsSection
         title="Sharing host"

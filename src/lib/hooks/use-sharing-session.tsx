@@ -49,7 +49,7 @@ export const SessionEvent = {
 };
 
 // Whether this client opened the realm (host) or joined a friend's (remote).
-type SessionRole = "host" | "remote";
+export type SessionRole = "host" | "remote";
 
 // A participant's self-chosen name/color, plus the field they have open
 // (null when not editing anything).
@@ -132,6 +132,9 @@ interface SessionBindings {
 interface SharingSessionsContextData {
   clientId: string;
   getRole: (uuid: UUID) => SessionRole | undefined;
+  // Every session this browser holds right now, open sheet or not — the list
+  // the Settings panel's close controls stand on.
+  liveSessions: { uuid: UUID; role: SessionRole }[];
   broadcast: (uuid: UUID, action: Action, dirtyAction?: boolean) => void;
   // Persisted default presence identity, and the resolved identity for a
   // given session (override, else default).
@@ -169,6 +172,7 @@ export const SharingSessionsContext =
   React.createContext<SharingSessionsContextData>({
     clientId: "",
     getRole: () => undefined,
+    liveSessions: [],
     reconnecting: false,
     backgroundSaveErrors: [],
     retryBackgroundSaves: () => {},
@@ -831,6 +835,10 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     () => ({
       clientId: clientIdRef.current,
       getRole: (uuid) => sessions.get(uuid)?.role,
+      liveSessions: [...sessions.values()].map(({ uuid, role }) => ({
+        uuid,
+        role,
+      })),
       // Any session getting itself back. Nothing keys off *which* one — the
       // banner it drives is about this browser's connection, not a sheet's.
       reconnecting: [...sessions.values()].some((s) => s.reconnecting),

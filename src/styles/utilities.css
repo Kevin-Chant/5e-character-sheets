@@ -352,6 +352,15 @@ p {
   font-weight: 600;
   word-break: break-all;
 }
+.live-session-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
 .settings-count-list {
   margin: 0;
   padding-left: 1.25rem;
