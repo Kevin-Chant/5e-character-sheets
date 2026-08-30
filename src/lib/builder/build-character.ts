@@ -334,6 +334,7 @@ function emptyScaffold(): Character {
     equipment: [],
     personality: { traits: [], ideals: [], bonds: [], flaws: [] },
     features: [],
+    notes: [],
     spellcastingClasses: [],
     spells: emptySpells(),
     spellSlots: emptySpellSlots(),

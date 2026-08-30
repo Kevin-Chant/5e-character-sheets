@@ -2592,6 +2592,12 @@
         "name": {
             "type": "string"
         },
+        "notes": {
+            "items": {
+                "$ref": "#/definitions/TextComponent"
+            },
+            "type": "array"
+        },
         "otherProficiencies": {
             "$ref": "#/definitions/OtherProficiencies"
         },
@@ -2734,6 +2740,7 @@
         "inspiration",
         "limitedUseAbilities",
         "name",
+        "notes",
         "otherProficiencies",
         "personality",
         "playerName",

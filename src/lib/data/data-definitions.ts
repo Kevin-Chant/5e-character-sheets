@@ -358,6 +358,10 @@ export const EDITABLE_FIELD_OPTIONAL_DATA: Record<
     title: "Proficiency Bonus Override",
     hint: "For setting the proficiency bonus manually instead of using the standard table",
   },
+  notes: {
+    title: "Notes & Backstory",
+    hint: "Anything the sheet has no box for — backstory, appearance, allies & organizations, treasure.",
+  },
   attunementSlots: {
     title: "Attunement Slots",
     hint: "How many items you can be attuned to at once. Defaults to 3; raise it for Artificer's Magic Item Adept/Savant/Master (4/5/6).",
@@ -419,6 +423,7 @@ export const STANDARD_EDITABLE_FIELD_TYPES: FieldTypeInfo = {
   attunementSlots: "formula",
   personality: "textLine",
   features: "textLine",
+  notes: "textLine",
   attacks: "attack",
   ammunition: "ammunition",
   spellcastingClasses: "spellcastingClass",
@@ -494,6 +499,7 @@ export enum FIELD {
   attunementSlots = "attunementSlots",
   personality = "personality",
   features = "features",
+  notes = "notes",
   spellcastingClasses = "spellcastingClasses",
   spells = "spells",
   spellSlots = "spellSlots",

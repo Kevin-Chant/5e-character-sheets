@@ -454,6 +454,16 @@ const migrations: Migration[] = [
       };
     },
   },
+  {
+    to: 14,
+    // Free-form notes section (backstory, allies, treasure). Required by the
+    // schema, so absent backfills to empty.
+    migrate: (character: any) => ({
+      ...character,
+      notes: Array.isArray(character?.notes) ? character.notes : [],
+      schemaVersion: 14,
+    }),
+  },
 ];
 
 // Apply migrations in ascending order regardless of array order.

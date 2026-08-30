@@ -47,6 +47,12 @@ export default function CharacterInfoPanel() {
       <DamageModifiersDisplay />
       <ChosenOptionsDisplay />
       <LimitedUseAbilitiesDisplay />
+      {/* Page-2 prose. Last: it's the only section here with no paper page-1
+          position to honor. */}
+      <MultiLineTextDisplay
+        title="Notes & Backstory"
+        cursor={charPath(FIELD.notes)}
+      />
     </div>
   );
 }

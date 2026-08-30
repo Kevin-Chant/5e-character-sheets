@@ -305,3 +305,21 @@ describe("v13 — hit dice drop d20", () => {
     expect(migrated.expendedHitDice).toEqual({ d8: 2 });
   });
 });
+
+describe("v14 — notes backfill", () => {
+  it("gives a pre-notes save an empty list and keeps an existing one", () => {
+    const absent = migrateCharacter({
+      ...structuredClone(defaultCharacter),
+      schemaVersion: 13,
+      notes: undefined,
+    });
+    expect(absent.notes).toEqual([]);
+
+    const kept = migrateCharacter({
+      ...structuredClone(defaultCharacter),
+      schemaVersion: 13,
+      notes: [{ title: "Backstory", titleFormulas: [] }],
+    });
+    expect(kept.notes).toEqual([{ title: "Backstory", titleFormulas: [] }]);
+  });
+});

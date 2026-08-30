@@ -440,6 +440,15 @@ function buildDefaultCharacter(): Character {
       invocation("Agonizing Blast"),
       invocation("Improved Pact Weapon"),
     ],
+    notes: [
+      {
+        title: "Backstory",
+        titleFormulas: [],
+        detail:
+          "Sworn to avenge the garrison lost at Ashmourn Keep; the pact was the price of walking out of it.",
+        detailFormulas: [],
+      },
+    ],
     spellcastingClasses: [
       { classId: paladinId },
       // Rod of the Pact Keeper +1 folded into these overrides.

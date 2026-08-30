@@ -406,6 +406,9 @@ export interface Character {
     flaws: TextComponent[];
   };
   features: TextComponent[];
+  // Free-form page-2 prose: backstory, appearance, allies, treasure — titled
+  // entries rather than one blob so each keeps its own heading.
+  notes: TextComponent[];
   spellcastingClasses: SpellCastingClass[];
   spells: Spells;
   spellSlots: SpellSlots;
