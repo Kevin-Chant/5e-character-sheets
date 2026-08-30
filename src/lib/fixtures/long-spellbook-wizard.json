@@ -1,0 +1,870 @@
+{
+  "schemaVersion": 2,
+  "uuid": "33333333-3333-4333-8333-333333333333",
+  "name": "Orath the Hoarder",
+  "class": [
+    {
+      "name": "Wizard",
+      "level": 9,
+      "subclass": "Evocation"
+    }
+  ],
+  "background": "Sage",
+  "playerName": "",
+  "race": "High Elf",
+  "alignment": "Chaotic Good",
+  "stats": {
+    "str": 8,
+    "dex": 14,
+    "con": 14,
+    "int": 18,
+    "wis": 12,
+    "cha": 10
+  },
+  "inspiration": 0,
+  "proficiencies": {
+    "savingThrows": {
+      "int": true,
+      "wis": true
+    },
+    "skills": {
+      "Arcana": true,
+      "History": true,
+      "Investigation": true,
+      "Insight": true
+    },
+    "expertise": {},
+    "isJackOfAllTradesOverride": false
+  },
+  "otherProficiencies": {
+    "languages": ["Common", "Draconic"],
+    "armor": {
+      "Light Armor": false,
+      "Medium Armor": false,
+      "Heavy Armor": false,
+      "Shields": false
+    },
+    "weapons": ["Daggers", "Quarterstaffs"],
+    "toolsAndOther": []
+  },
+  "acFormula": {
+    "operation": "addition",
+    "operands": [10, "dex"]
+  },
+  "initiativeFormula": {
+    "operation": "addition",
+    "operands": ["dex"]
+  },
+  "speed": 30,
+  "currHp": 47,
+  "tempHp": 0,
+  "expendedHitDice": {},
+  "exhaustion": 0,
+  "deathSaves": {
+    "successes": 0,
+    "failures": 0
+  },
+  "attacks": [],
+  "coins": {
+    "GP": 240
+  },
+  "equipment": [],
+  "personality": {
+    "traits": [],
+    "ideals": [],
+    "bonds": [],
+    "flaws": []
+  },
+  "features": [
+    {
+      "title": "Arcane Recovery",
+      "titleFormulas": [],
+      "detail": "Recover expended spell slots on a short rest, once per day.",
+      "detailFormulas": []
+    },
+    {
+      "title": "Sculpt Spells",
+      "titleFormulas": [],
+      "detail": "Protect allies from your own evocation spells.",
+      "detailFormulas": []
+    }
+  ],
+  "spellcastingClasses": [
+    {
+      "class": "Wizard"
+    }
+  ],
+  "spells": {
+    "cantrips": [
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Fire Bolt",
+          "titleFormulas": [],
+          "detail": "Hurl a mote of fire at a creature or object within range. 1d10 fire damage, scaling with level.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "30 feet",
+        "duration": "1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Mage Hand",
+          "titleFormulas": [],
+          "detail": "A spectral hand manipulates objects within range.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "10 feet",
+        "duration": "Up to 1 hour",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Prestidigitation",
+          "titleFormulas": [],
+          "detail": "A minor magical trick.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "60 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Acid Splash",
+          "titleFormulas": [],
+          "detail": "You hurl a bubble of acid. Choose one creature within range, or choose two creatures within range that are within 5 feet",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "1 round",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Chill Touch",
+          "titleFormulas": [],
+          "detail": "You create a ghostly, skeletal hand in the space of a creature within range. Make a ranged spell attack against the crea",
+          "detailFormulas": []
+        }
+      }
+    ],
+    "First": [
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Magic Missile",
+          "titleFormulas": [],
+          "detail": "Three glowing darts each deal 1d4+1 force damage and automatically hit.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 reaction",
+        "range": "Self",
+        "duration": "1 round",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Shield",
+          "titleFormulas": [],
+          "detail": "+5 bonus to AC until the start of your next turn.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 minute",
+        "range": "30 feet",
+        "duration": "8 hours",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Alarm",
+          "titleFormulas": [],
+          "detail": "You set an alarm against unwanted intrusion. Choose a door, a window, or an area within range that is no larger than a 2",
+          "detailFormulas": []
+        },
+        "ritual": true,
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Burning Hands",
+          "titleFormulas": [],
+          "detail": "As you hold your hands with thumbs touching and fingers spread, a thin sheet of flames shoots forth from your outstretch",
+          "detailFormulas": []
+        },
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "30 feet",
+        "duration": "1 hour",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Charm Person",
+          "titleFormulas": [],
+          "detail": "You attempt to charm a humanoid you can see within range. It must make a wisdom saving throw, and does so with advantage",
+          "detailFormulas": []
+        },
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "1 round",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Color Spray",
+          "titleFormulas": [],
+          "detail": "A dazzling array of flashing, colored light springs from your hand. Roll 6d10; the total is how many hit points of creat",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "1 hour",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Comprehend Languages",
+          "titleFormulas": [],
+          "detail": "For the duration, you understand the literal meaning of any spoken language that you hear. You also understand any writt",
+          "detailFormulas": []
+        },
+        "ritual": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "Up to 10 minutes",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Detect Magic",
+          "titleFormulas": [],
+          "detail": "For the duration, you sense the presence of magic within 30 feet of you. If you sense magic in this way, you can use you",
+          "detailFormulas": []
+        },
+        "concentration": true,
+        "ritual": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "1 hour",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Disguise Self",
+          "titleFormulas": [],
+          "detail": "You make yourself--including your clothing, armor, weapons, and other belongings on your person--look different until th",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 bonus action",
+        "range": "Self",
+        "duration": "Up to 10 minutes",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Expeditious Retreat",
+          "titleFormulas": [],
+          "detail": "This spell allows you to move at an incredible pace. When you cast this spell, and then as a bonus action on each of you",
+          "detailFormulas": []
+        },
+        "concentration": true
+      }
+    ],
+    "Second": [
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 bonus action",
+        "range": "Self",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Misty Step",
+          "titleFormulas": [],
+          "detail": "Teleport up to 30 feet to an unoccupied space you can see.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Scorching Ray",
+          "titleFormulas": [],
+          "detail": "Three rays of fire, each 2d6 fire damage on a hit.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "90 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Acid Arrow",
+          "titleFormulas": [],
+          "detail": "A shimmering green arrow streaks toward a target within range and bursts in a spray of acid. Make a ranged spell attack ",
+          "detailFormulas": []
+        },
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "Up to 1 hour",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Alter Self",
+          "titleFormulas": [],
+          "detail": "You assume a different form. When you cast the spell, choose one of the following options, the effects of which last for",
+          "detailFormulas": []
+        },
+        "concentration": true,
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Touch",
+        "duration": "Until dispelled",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Arcane Lock",
+          "titleFormulas": [],
+          "detail": "You touch a closed door, window, gate, chest, or other entryway, and it becomes locked for the duration. You and the cre",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Touch",
+        "duration": "24 hours",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Arcanist's Magic Aura",
+          "titleFormulas": [],
+          "detail": "You place an illusion on a creature or an object you touch so that divination spells reveal false information about it. ",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "30 feet",
+        "duration": "1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": false
+        },
+        "info": {
+          "title": "Blindness/Deafness",
+          "titleFormulas": [],
+          "detail": "You can blind or deafen a foe. Choose one creature that you can see within range to make a constitution saving throw. If",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": false
+        },
+        "info": {
+          "title": "Blur",
+          "titleFormulas": [],
+          "detail": "Your body becomes blurred, shifting and wavering to all who can see you. For the duration, any creature has disadvantage",
+          "detailFormulas": []
+        },
+        "concentration": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Touch",
+        "duration": "Until dispelled",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Continual Flame",
+          "titleFormulas": [],
+          "detail": "A flame, equivalent in brightness to a torch, springs forth from an object that you touch. The effect looks like a regul",
+          "detailFormulas": []
+        }
+      }
+    ],
+    "Third": [
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "150 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Fireball",
+          "titleFormulas": [],
+          "detail": "A bright streak detonates for 8d6 fire damage in a 20-foot radius. Dex save for half.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 reaction",
+        "range": "60 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Counterspell",
+          "titleFormulas": [],
+          "detail": "Interrupt a creature casting a spell.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 minute",
+        "range": "10 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Animate Dead",
+          "titleFormulas": [],
+          "detail": "This spell creates an undead servant. Choose a pile of bones or a corpse of a Medium or Small humanoid within range. You",
+          "detailFormulas": []
+        },
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Touch",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Bestow Curse",
+          "titleFormulas": [],
+          "detail": "You touch a creature, and that creature must succeed on a wisdom saving throw or become cursed for the duration of the s",
+          "detailFormulas": []
+        },
+        "concentration": true,
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Blink",
+          "titleFormulas": [],
+          "detail": "Roll a d20 at the end of each of your turns for the duration of the spell. On a roll of 11 or higher, you vanish from yo",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "10 minutes",
+        "range": "1 mile",
+        "duration": "Up to 10 minutes",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Clairvoyance",
+          "titleFormulas": [],
+          "detail": "You create an invisible sensor within range in a location familiar to you (a place you have visited or seen before) or i",
+          "detailFormulas": []
+        },
+        "concentration": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Dispel Magic",
+          "titleFormulas": [],
+          "detail": "Choose one creature, object, or magical effect within range. Any spell of 3rd level or lower on the target ends. For eac",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Fear",
+          "titleFormulas": [],
+          "detail": "You project a phantasmal image of a creature's worst fears. Each creature in a 30-foot cone must succeed on a wisdom sav",
+          "detailFormulas": []
+        },
+        "concentration": true
+      }
+    ],
+    "Fourth": [
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Touch",
+        "duration": "Concentration, up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Greater Invisibility",
+          "titleFormulas": [],
+          "detail": "A creature you touch becomes invisible for the duration.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "30 feet",
+        "duration": "Up to 1 hour",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Arcane Eye",
+          "titleFormulas": [],
+          "detail": "You create an invisible, magical eye within range that hovers in the air for the duration.\n\nYou mentally receive visual ",
+          "detailFormulas": []
+        },
+        "concentration": true,
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "60 feet",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Banishment",
+          "titleFormulas": [],
+          "detail": "You attempt to send one creature that you can see within range to another plane of existence. The target must succeed on",
+          "detailFormulas": []
+        },
+        "concentration": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "90 feet",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Black Tentacles",
+          "titleFormulas": [],
+          "detail": "Squirming, ebony tentacles fill a 20-foot square on ground that you can see within range. For the duration, these tentac",
+          "detailFormulas": []
+        },
+        "concentration": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "30 feet",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Blight",
+          "titleFormulas": [],
+          "detail": "Necromantic energy washes over a creature of your choice that you can see within range, draining moisture and vitality f",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "90 feet",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Confusion",
+          "titleFormulas": [],
+          "detail": "This spell assaults and twists creatures' minds, spawning delusions and provoking uncontrolled action. Each creature in ",
+          "detailFormulas": []
+        },
+        "concentration": true
+      }
+    ],
+    "Fifth": [
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "Self (60-foot cone)",
+        "duration": "Instantaneous",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Cone of Cold",
+          "titleFormulas": [],
+          "detail": "A blast of cold air deals 8d8 cold damage in a 60-foot cone. Con save for half.",
+          "detailFormulas": []
+        }
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Animate Objects",
+          "titleFormulas": [],
+          "detail": "Objects come to life at your command. Choose up to ten nonmagical objects within range that are not being worn or carrie",
+          "detailFormulas": []
+        },
+        "concentration": true,
+        "prepared": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Up to 1 minute",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Arcane Hand",
+          "titleFormulas": [],
+          "detail": "You create a Large hand of shimmering, translucent force in an unoccupied space that you can see within range. The hand ",
+          "detailFormulas": []
+        },
+        "concentration": true
+      },
+      {
+        "spellcastingClass": "Wizard",
+        "castingTime": "1 action",
+        "range": "120 feet",
+        "duration": "Up to 10 minutes",
+        "components": {
+          "verbal": true,
+          "somatic": true
+        },
+        "info": {
+          "title": "Cloudkill",
+          "titleFormulas": [],
+          "detail": "You create a 20-foot-radius sphere of poisonous, yellow-green fog centered on a point you choose within range. The fog s",
+          "detailFormulas": []
+        },
+        "concentration": true
+      }
+    ],
+    "Sixth": [],
+    "Seventh": [],
+    "Eighth": [],
+    "Ninth": []
+  },
+  "spellSlots": {
+    "First": {
+      "expended": 1
+    },
+    "Second": {
+      "expended": 0
+    },
+    "Third": {
+      "expended": 2
+    },
+    "Fourth": {
+      "expended": 1
+    },
+    "Fifth": {
+      "expended": 1
+    },
+    "Sixth": {
+      "expended": 0
+    },
+    "Seventh": {
+      "expended": 0
+    },
+    "Eighth": {
+      "expended": 0
+    },
+    "Ninth": {
+      "expended": 0
+    }
+  },
+  "pactSlots": {
+    "expended": 0
+  },
+  "limitedUseAbilities": [
+    {
+      "info": {
+        "title": "Arcane Recovery",
+        "titleFormulas": [],
+        "detail": "Recover expended spell slots on a short rest, once per day.",
+        "detailFormulas": []
+      },
+      "maxUses": 1,
+      "recharge": "Long Rest",
+      "expended": 0
+    },
+    {
+      "info": {
+        "title": "Sorcery Points",
+        "titleFormulas": []
+      },
+      "maxUses": {
+        "operation": "addition",
+        "operands": ["cha", 2]
+      },
+      "recharge": "Long Rest",
+      "expended": 2
+    }
+  ]
+}
