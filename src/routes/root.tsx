@@ -44,6 +44,7 @@ import NavOverflowMenu from "src/components/nav-overflow-menu";
 import PresenceRoster from "src/components/presence-roster";
 import ShareRoleBadge from "src/components/share-role-badge";
 import BackgroundSaveWarning from "src/components/background-save-warning";
+import SessionEndedNotice from "src/components/session-ended-notice";
 import { requestDriveToken } from "src/lib/google-auth";
 import { parseCharacterFile } from "src/lib/character-bundle";
 import { navControls, navTitle } from "src/lib/nav-controls";
@@ -473,6 +474,7 @@ export default function Root() {
         <ShareModal onClose={() => setShareModalOpen(false)} />
       )}
       <BackgroundSaveWarning />
+      <SessionEndedNotice />
       <div className="flex">
         {showSidebar && <Sidebar close={() => setShowSidebar(false)} />}
         <div id="detail">

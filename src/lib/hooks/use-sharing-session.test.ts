@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Renders the provider and stubs `window.alert`.
+// Renders the provider; a host-ended session surfaces as a notice, not an alert.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import React from "react";
@@ -60,7 +60,10 @@ const useJoinerWithOpenSheet = (
     getCharacter: () =>
       openUuid ? ({ uuid: openUuid } as Character) : undefined,
   });
-  return useRemoteSharingSession(dispatch as never);
+  return {
+    ...useRemoteSharingSession(dispatch as never),
+    notices: sessions.endedSessionNotices,
+  };
 };
 
 // Render under the real provider rather than making its own sockets.
@@ -111,7 +114,7 @@ describe("useRemoteSharingSession quiet-failure guard", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  it("clears the character and alerts when the host closes the session", async () => {
+  it("clears the character and raises the notice when the host closes the session", async () => {
     const dispatch = vi.fn();
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
 
@@ -132,12 +135,15 @@ describe("useRemoteSharingSession quiet-failure guard", () => {
       false,
       true,
     );
-    expect(alertSpy).toHaveBeenCalled();
+    expect(result.current.notices).toEqual([
+      expect.objectContaining({ uuid: UUID_A }),
+    ]);
+    // A banner replaced the blocking dialog.
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it("leaves a different open sheet alone when a background session ends", async () => {
     const dispatch = vi.fn();
-    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
 
     const { result } = renderHook(
       () => useJoinerWithOpenSheet(dispatch, UUID_B),
@@ -156,7 +162,34 @@ describe("useRemoteSharingSession quiet-failure guard", () => {
       expect.anything(),
       expect.anything(),
     );
-    expect(alertSpy).toHaveBeenCalled();
+    expect(result.current.notices).toEqual([
+      expect.objectContaining({ uuid: UUID_A }),
+    ]);
+  });
+
+  it("rejoining retires the notice for that character", async () => {
+    const dispatch = vi.fn();
+
+    const { result } = renderHook(
+      () => useJoinerWithOpenSheet(dispatch, UUID_B),
+      { wrapper },
+    );
+    await act(async () => {
+      const join = result.current.joinSession(UUID_A).catch(() => {});
+      const connection = mock.holder.connection;
+      connection.onopen(connection.session);
+      await join;
+      deliver(connection, { kind: "closeSession", clientId: "the-host" });
+    });
+    expect(result.current.notices).toHaveLength(1);
+
+    await act(async () => {
+      const join = result.current.joinSession(UUID_A).catch(() => {});
+      const connection = mock.holder.connection;
+      connection.onopen(connection.session);
+      await join;
+    });
+    expect(result.current.notices).toEqual([]);
   });
 });
 

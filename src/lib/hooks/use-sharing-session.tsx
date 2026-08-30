@@ -160,6 +160,11 @@ interface SharingSessionsContextData {
   // we host but aren't looking at, and the write didn't land).
   backgroundSaveErrors: { uuid: UUID; kind: "auth" | "error" }[];
   retryBackgroundSaves: () => void;
+  // Joined sessions that ended from the other side (host closed the realm, or
+  // the reconnect campaign gave up). Drives the nav banner; a name is only
+  // known when the sheet was on screen when it ended.
+  endedSessionNotices: { uuid: UUID; name?: string }[];
+  dismissEndedSession: (uuid: UUID) => void;
   // Plumbing the two role hooks below stand on. Not for components.
   bind: (bindings: SessionBindings) => void;
   hostSession: () => Promise<void>;
@@ -176,6 +181,8 @@ export const SharingSessionsContext =
     reconnecting: false,
     backgroundSaveErrors: [],
     retryBackgroundSaves: () => {},
+    endedSessionNotices: [],
+    dismissEndedSession: () => {},
     broadcast: () => {},
     defaultIdentity: { name: "", color: "" },
     setDefaultIdentity: () => {},
@@ -429,16 +436,30 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     [bump],
   );
 
+  // Sessions that ended from the host's side, until dismissed from the banner.
+  const [endedSessions, setEndedSessions] = useState<
+    { uuid: UUID; name?: string }[]
+  >([]);
+  const dismissEndedSession = useCallback((uuid: UUID) => {
+    setEndedSessions((prev) => prev.filter((n) => n.uuid !== uuid));
+  }, []);
+
   // A joiner's session is over: host said so (`closeSession`), or `reconnect`
   // exhausted its attempts. Only resets the sheet if it's the one on screen —
   // a room ending in the background must not clear what the user is looking at.
+  // The name is read before the reset erases it.
   const endedRemotely = useCallback(
     (session: Session) => {
       dropSession(session);
-      if (bindingsRef.current.getCharacter()?.uuid === session.uuid) {
+      const open = bindingsRef.current.getCharacter();
+      const name = open?.uuid === session.uuid ? open.name : undefined;
+      if (open?.uuid === session.uuid) {
         bindingsRef.current.dispatch(resetCharacter(), false, true);
       }
-      window.alert("The sharing session has ended.");
+      setEndedSessions((prev) => [
+        ...prev.filter((n) => n.uuid !== session.uuid),
+        { uuid: session.uuid, name },
+      ]);
     },
     [dropSession],
   );
@@ -473,7 +494,7 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
       }
       case "closeSession":
         // The host is closing the realm on purpose. Beat the socket's own death
-        // to the cleanup so the alert says "ended", once.
+        // to the cleanup so the notice says "ended", once.
         if (session.role === "remote") {
           session.realm.close();
           endedRemotely(session);
@@ -744,6 +765,8 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
 
       const session = makeSession(uuid, "remote");
       sessionsRef.current.set(uuid, session);
+      // Getting back in retires the "it ended" banner for this character.
+      dismissEndedSession(uuid);
       bump();
       const result = await session.realm.connect(realmForCharacter(uuid), {
         create: false,
@@ -756,7 +779,7 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
       }
       bump();
     },
-    [dropSession, makeSession, bump],
+    [dropSession, makeSession, bump, dismissEndedSession],
   );
 
   // The host's current copy of one shared character; result checked against
@@ -773,7 +796,7 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     [],
   );
 
-  // A joiner bowing out on purpose — "keep editing solo". No alert, no
+  // A joiner bowing out on purpose — "keep editing solo". No notice, no
   // character reset: the copy on screen is exactly what they chose to keep.
   const disconnectRemote = useCallback(
     (uuid: UUID) => {
@@ -871,6 +894,8 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
         ([uuid, kind]) => ({ uuid: uuid as UUID, kind }),
       ),
       retryBackgroundSaves,
+      endedSessionNotices: endedSessions,
+      dismissEndedSession,
       teardownSession,
       bind: (bindings) => {
         if (bindings.dispatch) bindingsRef.current.dispatch = bindings.dispatch;
@@ -891,6 +916,8 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
       broadcast,
       backgroundErrors,
       retryBackgroundSaves,
+      endedSessions,
+      dismissEndedSession,
       defaultIdentity,
       setDefaultIdentity,
       resetDefaultIdentity,
