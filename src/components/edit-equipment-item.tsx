@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Combobox, { ComboboxGroup } from "src/components/combobox";
 import { ArmorCategory, FIELD } from "src/lib/data/data-definitions";
 import { randomUUID } from "src/lib/browser";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
@@ -43,6 +44,16 @@ const DEFAULT_DEX: Record<ArmorCategory, ArmorMechanics["dex"]> = {
   heavy: "none",
 };
 
+// Group the catalog in its own order, preserving each group's first
+// appearance. Static, so built once at module scope.
+const CATALOG_GROUPS: ComboboxGroup<EquipmentCatalogEntry>[] = [];
+for (const entry of EQUIPMENT_CATALOG) {
+  const option = { label: entry.name, value: entry };
+  const group = CATALOG_GROUPS.find((g) => g.label === entry.group);
+  if (group) group.options.push(option);
+  else CATALOG_GROUPS.push({ label: entry.group, options: [option] });
+}
+
 // Type-ahead over the built-in catalog that doubles as the plain name input.
 // Enter on an exact catalog match picks it instead of saving the modal.
 function CatalogNameInput({
@@ -56,73 +67,16 @@ function CatalogNameInput({
   onType: (name: string) => void;
   onPick: (entry: EquipmentCatalogEntry) => void;
 }) {
-  const [open, setOpen] = useState(false);
-
-  const q = value.trim().toLowerCase();
-  const matches = EQUIPMENT_CATALOG.filter((entry) =>
-    entry.name.toLowerCase().includes(q),
-  );
-  // Group in catalog order, preserving each group's first appearance.
-  const groups: { label: string; entries: EquipmentCatalogEntry[] }[] = [];
-  for (const entry of matches) {
-    const group = groups.find((g) => g.label === entry.group);
-    if (group) group.entries.push(entry);
-    else groups.push({ label: entry.group, entries: [entry] });
-  }
-
-  const pick = (entry: EquipmentCatalogEntry) => {
-    onPick(entry);
-    setOpen(false);
-  };
-
   return (
-    <div className="typeahead">
-      <input
-        type="text"
-        placeholder="e.g. Chain Mail, Longsword…"
-        value={value}
-        onChange={(e) => {
-          onType(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          const exact = matches.find((m) => m.name.toLowerCase() === q);
-          if (exact && exact.name !== pickedName) {
-            // Consume the Enter so the modal doesn't save mid-pick.
-            e.preventDefault();
-            e.stopPropagation();
-            pick(exact);
-          }
-        }}
-      />
-      {open && groups.length > 0 && (
-        <ul className="typeahead-list rounded-border-box">
-          {groups.map((group) => (
-            <li key={group.label} className="typeahead-group">
-              <span className="typeahead-group-label">{group.label}</span>
-              <ul>
-                {group.entries.map((entry) => (
-                  <li key={entry.name}>
-                    <button
-                      type="button"
-                      className="typeahead-option"
-                      // Keep the input focused so onClick fires before onBlur.
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => pick(entry)}
-                    >
-                      {entry.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <Combobox<EquipmentCatalogEntry>
+      value={value}
+      placeholder="e.g. Chain Mail, Longsword…"
+      groups={CATALOG_GROUPS}
+      onType={onType}
+      onPick={onPick}
+      pickExactOnEnter
+      pickedLabel={pickedName}
+    />
   );
 }
 

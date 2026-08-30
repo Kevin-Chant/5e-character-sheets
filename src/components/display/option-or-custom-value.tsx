@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { GroupedOptionsList, OptionsList } from "src/lib/types";
+import Combobox from "src/components/combobox";
 import Select from "src/components/select";
 
 interface OptionOrCustomValueProps {
@@ -23,7 +24,9 @@ function toGroups(options: OptionsList): GroupedOptionsList {
     : (options as GroupedOptionsList);
 }
 
-// Text values get a typeahead combobox: free text doubling as a filter over the known, grouped options.
+// Text values get a typeahead combobox: free text doubling as a filter over
+// the known, grouped options. Typing writes through immediately (the free
+// text *is* the value); a pick just settles both on the option.
 function Typeahead({
   value,
   setValue,
@@ -41,7 +44,6 @@ function Typeahead({
   const [query, setQuery] = useState<string>(
     value == null ? "" : String(value),
   );
-  const [open, setOpen] = useState(!!autoFocus);
 
   if (allowUndefined && value === undefined) {
     return (
@@ -53,58 +55,25 @@ function Typeahead({
     );
   }
 
-  const q = query.trim().toLowerCase();
-  const filtered = groups
-    .map((group) => ({
-      label: group.label,
-      options: group.options.filter((o) => o.toLowerCase().includes(q)),
-    }))
-    .filter((group) => group.options.length > 0);
-
   return (
-    <div className="typeahead">
-      <input
-        type="text"
-        autoFocus={autoFocus}
-        placeholder={customValueHelpText}
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setValue(e.target.value);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-      />
-      {open && filtered.length > 0 && (
-        <ul className="typeahead-list rounded-border-box">
-          {filtered.map((group) => (
-            <li key={group.label} className="typeahead-group">
-              {group.label && (
-                <span className="typeahead-group-label">{group.label}</span>
-              )}
-              <ul>
-                {group.options.map((option) => (
-                  <li key={option}>
-                    <button
-                      className="typeahead-option"
-                      // Keep the input focused so onClick fires before onBlur.
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setValue(option);
-                        setQuery(option);
-                        setOpen(false);
-                      }}
-                    >
-                      {option}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <Combobox<string>
+      value={query}
+      placeholder={customValueHelpText}
+      autoFocus={autoFocus}
+      openOnMount={!!autoFocus}
+      groups={groups.map((group) => ({
+        label: group.label,
+        options: group.options.map((o) => ({ label: o, value: o })),
+      }))}
+      onType={(text) => {
+        setQuery(text);
+        setValue(text);
+      }}
+      onPick={(option) => {
+        setValue(option);
+        setQuery(option);
+      }}
+    />
   );
 }
 

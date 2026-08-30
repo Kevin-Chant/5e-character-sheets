@@ -1,13 +1,7 @@
-import {
-  Fragment,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { uniq } from "lodash";
+import SuggestionCombobox from "src/components/combobox";
 import {
   REAL_SKILLS,
   SkillName,
@@ -60,7 +54,8 @@ export interface FeatPickerProps {
 
 // Suggestion dropdown that still accepts free text. Replaces a native
 // `<input list>` datalist, whose Chrome popup needs a second click on an
-// empty field — this shows on first focus.
+// empty field — the shared combobox shows on first focus. Builder classes
+// keep the floating list (in-flow would push the step's controls around).
 function Combobox({
   value,
   options,
@@ -72,56 +67,20 @@ function Combobox({
   placeholder: string;
   onChange: (next: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocMouseDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocMouseDown);
-    return () => document.removeEventListener("mousedown", onDocMouseDown);
-  }, [open]);
-
-  // No cap: the list scrolls, and a cap would hide options past it.
-  const q = value.trim().toLowerCase();
-  const matches = options.filter((o) => o.toLowerCase().includes(q));
-
   return (
-    <div className="builder-combobox" ref={wrapRef}>
-      <input
-        className="builder-input"
-        placeholder={placeholder}
-        value={value}
-        onFocus={() => setOpen(true)}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setOpen(true);
-        }}
-      />
-      {open && matches.length > 0 && (
-        <ul className="builder-combobox-list">
-          {matches.map((o) => (
-            <li key={o}>
-              <button
-                type="button"
-                className="builder-combobox-option"
-                // mousedown fires before blur, so the pick registers.
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onChange(o);
-                  setOpen(false);
-                }}
-              >
-                {o}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <SuggestionCombobox<string>
+      value={value}
+      placeholder={placeholder}
+      className="builder-combobox"
+      inputClassName="builder-input"
+      listClassName="builder-combobox-list"
+      optionClassName="builder-combobox-option"
+      groups={[
+        { label: "", options: options.map((o) => ({ label: o, value: o })) },
+      ]}
+      onType={onChange}
+      onPick={onChange}
+    />
   );
 }
 
