@@ -52,6 +52,25 @@ describe("per-round guidance on the play surface", () => {
     expect(container.querySelector(".play-zones.off-turn")).toBeNull();
   });
 
+  it("lets you fix your own initiative mid-combat without stealing the turn", async () => {
+    const user = userEvent.setup();
+    const { container } = renderSurface();
+    await intoCombatWithGoblin(user, container);
+
+    // Only your own row stays editable; the Goblin's number is read-only.
+    const stepper = screen.getByLabelText("Vaelith Ashmourn initiative");
+    expect(screen.queryByLabelText("Goblin initiative")).toBeNull();
+
+    await user.clear(stepper);
+    await user.type(stepper, "15{Enter}");
+
+    const names = [
+      ...container.querySelectorAll(".initiative-entry .initiative-name"),
+    ].map((el) => el.textContent);
+    expect(names).toEqual(["Vaelith Ashmourn", "Goblin"]);
+    expect(screen.getByText("Goblin is acting")).toBeInTheDocument();
+  });
+
   it("End turn passes the turn for real when it's yours", async () => {
     const user = userEvent.setup();
     const { container } = renderSurface();

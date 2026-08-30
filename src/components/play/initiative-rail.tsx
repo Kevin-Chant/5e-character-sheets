@@ -61,6 +61,20 @@ export default function InitiativeRail({
       ? calculateCustomFormula(initiativeFormula, character)
       : 0;
 
+  const rollInitiative = (participantId: string) => {
+    const rolled = rollD20Check(initiativeModifier);
+    setCombatantInitiative(participantId, rolled.total);
+    sendReport({
+      exchangeId: randomUUID(),
+      stage: "roll",
+      attempt: 1,
+      label: "Initiative",
+      total: rolled.total,
+      faces: rolled.dice,
+      kept: rolled.kept,
+    });
+  };
+
   // Hidden combatants stay off the players' rail; anyone with run-combat controls sees them.
   const listed = canRun
     ? encounter.participants
@@ -112,9 +126,36 @@ export default function InitiativeRail({
                       participant.id === current?.id ? "step" : undefined
                     }
                   >
-                    <span className="initiative-score">
-                      {participant.initiative}
-                    </span>
+                    {/* Your own seat stays editable mid-fight: a late joiner
+                        lands at initiative 0, and only the DM board could fix
+                        it otherwise. */}
+                    {participant.id === self?.id ? (
+                      <>
+                        <StepperInput
+                          value={participant.initiative}
+                          min={-10}
+                          ariaLabel={`${participant.name} initiative`}
+                          onChange={(value) =>
+                            setCombatantInitiative(participant.id, value)
+                          }
+                        />
+                        {rollMode === "app" && (
+                          <button
+                            type="button"
+                            className="icon-btn roll-btn"
+                            aria-label="Roll initiative"
+                            title={`Roll initiative (${initiativeModifier >= 0 ? "+" : ""}${initiativeModifier})`}
+                            onClick={() => rollInitiative(participant.id)}
+                          >
+                            <FaDiceD20 />
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="initiative-score">
+                        {participant.initiative}
+                      </span>
+                    )}
                     <span className="initiative-name">{participant.name}</span>
                     {/* On deck. Skipped while the same row is also acting. */}
                     {participant.id === nextUp?.id &&
@@ -187,19 +228,7 @@ export default function InitiativeRail({
                         className="icon-btn roll-btn"
                         aria-label="Roll initiative"
                         title={`Roll initiative (${initiativeModifier >= 0 ? "+" : ""}${initiativeModifier})`}
-                        onClick={() => {
-                          const rolled = rollD20Check(initiativeModifier);
-                          setCombatantInitiative(participant.id, rolled.total);
-                          sendReport({
-                            exchangeId: randomUUID(),
-                            stage: "roll",
-                            attempt: 1,
-                            label: "Initiative",
-                            total: rolled.total,
-                            faces: rolled.dice,
-                            kept: rolled.kept,
-                          });
-                        }}
+                        onClick={() => rollInitiative(participant.id)}
                       >
                         <FaDiceD20 />
                       </button>
