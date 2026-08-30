@@ -431,6 +431,22 @@ describe("equippedArmorAC", () => {
     ).toBe(16); // 14 + min(5, 2)
   });
 
+  it("raises a standard medium cap to 3 with Medium Armor Master", () => {
+    const c = withGear(
+      armorItem({ base: 14, category: "medium", dex: "capped", dexCap: 2 }),
+    );
+    c.features.push({ title: "Medium Armor Master", titleFormulas: [] });
+    expect(equippedArmorAC(c)).toBe(17); // 14 + min(5, 3)
+  });
+
+  it("leaves a homebrew cap alone even with the feat", () => {
+    const c = withGear(
+      armorItem({ base: 15, category: "medium", dex: "capped", dexCap: 1 }),
+    );
+    c.features.push({ title: "Medium Armor Master", titleFormulas: [] });
+    expect(equippedArmorAC(c)).toBe(16); // 15 + min(5, 1)
+  });
+
   it("ignores DEX for heavy armor and adds equipped shields", () => {
     expect(
       equippedArmorAC(

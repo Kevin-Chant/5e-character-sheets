@@ -253,7 +253,7 @@ export const FEATS: Feat[] = [
     prerequisite: "Proficiency with medium armor",
     summary: "Medium armor that moves like light.",
     effect:
-      "Medium armor no longer imposes disadvantage on Stealth checks, and if your Dexterity is 16 or higher you add 3 rather than 2 to your AC from it. Raise the armor's Dexterity cap on the item itself.",
+      "Medium armor no longer imposes disadvantage on Stealth checks, and if your Dexterity is 16 or higher you add 3 rather than 2 to your AC from it. The sheet raises the cap automatically for standard medium armor.",
   },
   {
     index: "mounted-combatant",

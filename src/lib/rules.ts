@@ -299,13 +299,21 @@ export function formatWeight(lb: number, unit: "lb" | "kg"): string {
 }
 
 // DEX contribution to AC for one armor, per its explicit `dex` mode: full DEX,
-// DEX capped at `dexCap` (2 by default — standard medium armor), or none (heavy).
-function armorDexBonus(armor: ArmorMechanics, dexMod: number): number {
+// DEX capped at `dexCap` (2 by default — standard medium armor), or none
+// (heavy). Medium Armor Master raises a cap of exactly 2 to 3; an unusual
+// hand-set cap is homebrew and left alone.
+function armorDexBonus(
+  armor: ArmorMechanics,
+  dexMod: number,
+  mediumArmorMaster: boolean,
+): number {
   switch (armor.dex) {
     case "none":
       return 0;
-    case "capped":
-      return Math.min(dexMod, armor.dexCap ?? 2);
+    case "capped": {
+      const cap = armor.dexCap ?? 2;
+      return Math.min(dexMod, cap === 2 && mediumArmorMaster ? 3 : cap);
+    }
     default:
       return dexMod;
   }
@@ -317,9 +325,14 @@ function armorDexBonus(armor: ArmorMechanics, dexMod: number): number {
 export function equippedArmorAC(character: Character): number {
   const equipped = character.equipment.filter((i) => i.equipped);
   const dexMod = modifier(character.stats[StatKey.dex]);
+  const mediumArmorMaster = (character.features ?? []).some(
+    (f) => f.title.trim().toLowerCase() === "medium armor master",
+  );
   const armorValues = equipped
     .filter((i) => i.armor)
-    .map((i) => i.armor!.base + armorDexBonus(i.armor!, dexMod));
+    .map(
+      (i) => i.armor!.base + armorDexBonus(i.armor!, dexMod, mediumArmorMaster),
+    );
   const shieldBonus = sum(
     equipped.filter((i) => i.shield).map((i) => i.shield!.bonus),
   );
