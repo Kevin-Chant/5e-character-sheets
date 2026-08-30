@@ -13,10 +13,13 @@ import {
   writeLocalStorage,
 } from "src/lib/local-storage";
 import { randomUUID } from "src/lib/browser";
+import {
+  characterVitals,
+  selfId,
+  useSelfParticipant,
+} from "src/lib/hooks/use-self-participant";
 import { ConditionName } from "src/lib/play/conditions";
 import { FIELD } from "src/lib/data/data-definitions";
-import { calculateCustomFormula } from "src/lib/formula";
-import { getOptionalInitializer } from "src/lib/rules";
 import {
   ActiveCondition,
   addCondition,
@@ -29,7 +32,6 @@ import {
   releaseDmSeat,
   addParticipant,
   advanceTurn,
-  claimParticipant,
   clearFallen,
   concentrationDc,
   DEFAULT_SHARING,
@@ -45,7 +47,6 @@ import {
   participantFor,
   removeCondition,
   removeParticipant,
-  renameParticipant,
   reseatParticipant,
   setConcentration,
   setHidden,
@@ -309,40 +310,6 @@ export const NO_ENCOUNTER: EncounterContextData = {
 
 export const EncounterContext =
   React.createContext<EncounterContextData>(NO_ENCOUNTER);
-
-// A participant id derived from the character, so the same sheet is the same
-// row regardless of who put it in the order (player or DM).
-function selfId(uuid: UUID): string {
-  return `self:${uuid}`;
-}
-
-// The projection the rest of the party sees. Computed from a whole character
-// rather than read off one, since a DM-brought sheet is never opened here.
-function characterVitals(character: Character): ParticipantVitals {
-  const maxHp =
-    character.maxHp ??
-    getOptionalInitializer(FIELD.maxHp, undefined, character);
-  // Death saves ride along only while they matter (down, or pips marked).
-  // Hiding them from the party is `hideDeathSaves`'s job at render time.
-  const dying =
-    character.currHp <= 0 ||
-    character.deathSaves.successes > 0 ||
-    character.deathSaves.failures > 0;
-  return {
-    currHp: character.currHp,
-    maxHp: maxHp ? calculateCustomFormula(maxHp, character) : 0,
-    ac: calculateCustomFormula(character.acFormula, character),
-    tempHp: character.tempHp,
-    ...(dying
-      ? {
-          deathSaves: {
-            successes: character.deathSaves.successes,
-            failures: character.deathSaves.failures,
-          },
-        }
-      : {}),
-  };
-}
 
 export function EncounterContextProvider(props: React.PropsWithChildren) {
   const { character, dispatch } = useCharacter();
@@ -830,73 +797,18 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
     });
   }, [connectedCode, characterUuidForSession]);
 
-  // Keeps a participant in step with the open character: created on first
-  // open, renamed if the character is. Every other participant is
-  // hand-typed and player-owned.
+  // The open sheet's own row: create/claim/rename plus the vitals
+  // reconciliation, extracted to its own hook.
   const uuid = character?.uuid;
-  const name = character?.name;
-  useEffect(() => {
-    if (!uuid || holdsDmSeat) return;
-    update((current) => {
-      const existing = current.participants.find(
-        (p) => p.characterUuid === uuid,
-      );
-      if (!existing) {
-        return addParticipant(current, {
-          id: selfId(uuid),
-          name: name || "You",
-          characterUuid: uuid,
-          ownerClientId: clientId,
-          initiative: 0,
-        });
-      }
-      // Opening a sheet someone else put in the order takes ownership: a
-      // DM-brought character is a static projection, the open sheet is live.
-      const owned = claimParticipant(current, existing.id, clientId);
-      return name ? renameParticipant(owned, existing.id, name) : owned;
-    });
-  }, [uuid, name, clientId, holdsDmSeat, update]);
-
-  // Publishes the projection the party sees (`setVitals`/`update` both
-  // no-op on an unchanged result, so this doesn't broadcast every render).
-  //
-  // On first opening a character at a live, connected table, adopts the
-  // row's HP into the sheet instead (row -> sheet) rather than the reverse:
-  // a DM oversight write only reaches a closed sheet via the row, and
-  // publishing the sheet's stale number first would silently revert it.
-  // Only currHp/tempHp — max HP and AC derive from the sheet's own formulas.
-  // Skipped while offline, where the sheet is the document of record.
-  const adoptedVitalsForRef = useRef<UUID | undefined>();
-  useEffect(() => {
-    if (!character || !uuid || holdsDmSeat) return;
-    if (adoptedVitalsForRef.current !== uuid) {
-      adoptedVitalsForRef.current = uuid;
-      const vitals = connectedRef.current
-        ? encounterRef.current.participants.find(
-            (p) => p.characterUuid === uuid,
-          )?.vitals
-        : undefined;
-      if (vitals) {
-        let adopted = false;
-        if (vitals.currHp !== character.currHp) {
-          dispatch(updateAt(charPath(FIELD.currHp), vitals.currHp));
-          adopted = true;
-        }
-        if (vitals.tempHp !== undefined && vitals.tempHp !== character.tempHp) {
-          dispatch(updateAt(charPath(FIELD.tempHp), vitals.tempHp));
-          adopted = true;
-        }
-        // Re-renders with the reconciled sheet next; publishing now would
-        // broadcast the number being replaced.
-        if (adopted) return;
-      }
-    }
-    update((current) => {
-      const mine = current.participants.find((p) => p.characterUuid === uuid);
-      if (!mine) return current;
-      return setVitals(current, mine.id, characterVitals(character));
-    });
-  }, [character, uuid, holdsDmSeat, update]);
+  useSelfParticipant({
+    character,
+    holdsDmSeat,
+    clientId,
+    update,
+    dispatch,
+    connectedRef,
+    encounterRef,
+  });
 
   const self = holdsDmSeat ? undefined : participantFor(encounter, uuid);
 
