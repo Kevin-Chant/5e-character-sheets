@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { replaceCharacter } from "src/lib/hooks/reducers/actions";
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useSettings } from "src/lib/hooks/use-settings";
@@ -38,6 +38,14 @@ export default function RestDialog({
   // The plan as it stood at commit time; kept rather than re-derived, since
   // after the rest the sheet no longer shows what was missing.
   const [taken, setTaken] = useState<RestPlan>();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const plans = useMemo(
     () =>

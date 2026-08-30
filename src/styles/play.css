@@ -827,7 +827,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  /* The control cluster can't shrink, so on a narrow board it wraps whole
+     onto its own line rather than crushing the name into mid-word breaks. */
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border-soft);
 }

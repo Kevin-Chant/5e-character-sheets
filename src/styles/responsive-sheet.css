@@ -38,6 +38,14 @@
   .character-info-header .column > .row > * {
     flex: 1 1 9rem;
   }
+  /* Once the metadata goes two-up, the fluid value size is wrong: its cqi is
+     measured against the whole header, not the half-width box, so "9th Wizard
+     (Evocation)" keeps desktop size, overflows its 70%-width line and runs
+     under the level-up chevron. Re-cap it for the boxes' actual share. The
+     extra class outguns ui-refresh.css's clamp, which loads later. */
+  .character-info-header .column .rounded-border-box .display-value.large {
+    font-size: clamp(1.05rem, 6cqi, 1.4rem);
+  }
 }
 
 /* ---- The three panels' interiors ---- */

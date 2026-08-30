@@ -49,10 +49,10 @@ const hurtFighter = (): Character => {
   return c;
 };
 
-const renderDialog = (preset?: RestPreset) =>
+const renderDialog = (preset?: RestPreset, onClose = vi.fn()) =>
   render(
     <SettingsContextProvider>
-      <RestDialog preset={preset} onClose={vi.fn()} />
+      <RestDialog preset={preset} onClose={onClose} />
     </SettingsContextProvider>,
   );
 
@@ -72,6 +72,13 @@ describe("RestDialog — the fork", () => {
     expect(screen.getByText("Long rest")).toBeTruthy();
     expect(screen.getByText("1 hour")).toBeTruthy();
     expect(screen.getByText("8 hours")).toBeTruthy();
+  });
+
+  it("closes on Escape, like every other overlay here", async () => {
+    const onClose = vi.fn();
+    renderDialog(undefined, onClose);
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("advertises spending hit dice, not just the automatic restores", async () => {
