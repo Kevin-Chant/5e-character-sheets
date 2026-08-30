@@ -884,6 +884,34 @@
   opacity: 0.45;
 }
 
+/* Rows folded behind their unavailability reason: a hairline header, quieter
+   than the group heading it sits inside. */
+.action-held-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  background: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.action-held-chevron {
+  font-size: 0.65rem;
+  transition: transform 0.15s ease;
+}
+
+.action-held-chevron.open {
+  transform: rotate(180deg);
+}
+
 /* Spending the slot. Quieter than the roll button beside it — the die is the
    consequential click, this is bookkeeping. */
 .cast-btn {

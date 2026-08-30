@@ -66,6 +66,40 @@ describe("the action board", () => {
     ).toBeTruthy();
   });
 
+  it("folds unavailable spells behind a per-reason toggle, available first", async () => {
+    const character = characterWithSpells();
+    character.spells[1]!.push(
+      {
+        spellcastingClass: character.class[0].id,
+        info: text("Heroism"),
+        prepared: false,
+        castingTime: "1 action",
+      },
+      {
+        spellcastingClass: character.class[0].id,
+        info: text("Command"),
+        prepared: false,
+        castingTime: "1 action",
+      },
+    );
+    renderWithCharacter(<BoardHarness />, { character, editMode: false });
+
+    // Collapsed by default: the header counts them, the rows aren't drawn.
+    expect(screen.queryByText("Heroism")).toBeNull();
+    const toggle = screen.getByRole("button", { name: /Not prepared · 2/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(toggle);
+    expect(screen.getByText("Heroism")).toBeInTheDocument();
+    expect(screen.getByText("Command")).toBeInTheDocument();
+
+    // Available rows precede the fold in the DOM.
+    const bless = screen.getByText("Bless");
+    expect(
+      toggle.compareDocumentPosition(bless) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+  });
+
   it("spends a slot through the real reducer when a spell is cast", async () => {
     const harness = renderWithCharacter(<BoardHarness />, {
       character: characterWithSpells(),

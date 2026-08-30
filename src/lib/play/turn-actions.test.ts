@@ -118,6 +118,7 @@ describe("turnActions", () => {
     character.spellSlots[1] = { totalOverride: total, expended: total };
     const [missile] = turnActions(character);
     expect(missile.available).toBe(false);
+    expect(missile.unavailableReason).toBe("No slot left");
   });
 
   it("keeps cantrips available with no slots left", () => {
@@ -146,7 +147,7 @@ describe("turnActions", () => {
     expect(actions.map((a) => a.name)).toEqual(["Light", "Bless", "Heroism"]);
     const heroism = actions.find((a) => a.name === "Heroism");
     expect(heroism?.available).toBe(false);
-    expect(heroism?.note).toBe("not prepared");
+    expect(heroism?.unavailableReason).toBe("Not prepared");
     expect(actions.find((a) => a.name === "Bless")?.available).toBe(true);
   });
 

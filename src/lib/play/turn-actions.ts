@@ -45,6 +45,8 @@ interface TurnActionBase {
   // Whether the needed resource is in hand. Advisory only — dims, doesn't
   // disable, since the sheet can't see the whole table.
   available: boolean;
+  // Why not, when it isn't — the header the board collapses the row under.
+  unavailableReason?: string;
 }
 
 export type TurnAction =
@@ -154,13 +156,19 @@ export function turnActions(character: Character): TurnAction[] {
     (spells ?? []).forEach((spell, index) => {
       const { cost, note } = normalizeCastingTime(spell.castingTime);
       const prepared = isPrepared(character, spell, level);
+      const unavailableReason = !prepared
+        ? "Not prepared"
+        : !hasSlotFor(character, level)
+          ? "No slot left"
+          : undefined;
       actions.push({
         kind: "spell",
         key: `spell:${level}:${index}`,
         name: spell.info.title,
         cost,
-        note: !prepared ? "not prepared" : note,
-        available: prepared && hasSlotFor(character, level),
+        note,
+        available: !unavailableReason,
+        ...(unavailableReason ? { unavailableReason } : {}),
         level,
         index,
         spell,

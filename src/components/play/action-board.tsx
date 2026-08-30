@@ -1,4 +1,6 @@
 import classNames from "classnames";
+import { useState } from "react";
+import { FaChevronDown } from "react-icons/fa6";
 import { LeveledSpellLevel } from "src/lib/data/data-definitions";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
 import { useEncounter } from "src/lib/hooks/use-encounter";
@@ -25,7 +27,9 @@ import { ActionRow } from "src/components/display/ability-actions";
 import RollButton from "src/components/roll-button";
 
 // Everything the character can do, grouped by action-economy cost rather than
-// by sheet section (attacks, spells, pools).
+// by sheet section (attacks, spells, pools). Within a group, what you can take
+// comes first; the rest collapses under a per-reason header, because a
+// hoarder wizard's thirty unprepared spells otherwise bury the board.
 export default function ActionBoard({ turn }: { turn: PlayTurn }) {
   const { character } = useLoadedCharacter();
   const groups = groupByCost(turnActions(character));
@@ -36,18 +40,69 @@ export default function ActionBoard({ turn }: { turn: PlayTurn }) {
         const actions = groups[cost];
         const standard = STANDARD_ACTIONS[cost] ?? [];
         if (actions.length === 0 && standard.length === 0) return null;
+        const ready = actions.filter((action) => action.available);
+        const held = new Map<string, TurnAction[]>();
+        for (const action of actions) {
+          if (action.available) continue;
+          const reason = action.unavailableReason ?? "Unavailable";
+          held.set(reason, [...(held.get(reason) ?? []), action]);
+        }
         return (
           <section key={cost} className={`action-group action-group-${cost}`}>
             <h2 className="action-group-heading">{TURN_GROUP_LABELS[cost]}</h2>
-            {actions.map((action) => (
+            {ready.map((action) => (
               <BoardRow key={action.key} action={action} turn={turn} />
             ))}
             {standard.length > 0 && (
               <p className="action-standard">{standard.join(" · ")}</p>
             )}
+            {[...held.entries()].map(([reason, list]) => (
+              <HeldGroup
+                key={reason}
+                reason={reason}
+                actions={list}
+                turn={turn}
+              />
+            ))}
           </section>
         );
       })}
+    </div>
+  );
+}
+
+// Rows you can't take right now, folded behind their shared reason. Collapsed
+// by default: they're reference, not choices.
+function HeldGroup({
+  reason,
+  actions,
+  turn,
+}: {
+  reason: string;
+  actions: TurnAction[];
+  turn: PlayTurn;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="action-held">
+      <button
+        type="button"
+        className="action-held-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span>
+          {reason} · {actions.length}
+        </span>
+        <FaChevronDown
+          className={classNames("action-held-chevron", { open })}
+          aria-hidden
+        />
+      </button>
+      {open &&
+        actions.map((action) => (
+          <BoardRow key={action.key} action={action} turn={turn} />
+        ))}
     </div>
   );
 }
