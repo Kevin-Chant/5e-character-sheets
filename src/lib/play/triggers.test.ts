@@ -236,3 +236,40 @@ describe("tickDawn", () => {
     );
   });
 });
+
+describe("planTrigger with a declarative event recharge", () => {
+  // The Relentless shape: a rest-recharging pool that also regains one use
+  // on initiative, but only when empty.
+  const relentless = (expended: number) => {
+    const character = characterWith([
+      { title: "Superiority Dice", recharge: "Short Rest", max: 5, expended },
+    ]);
+    character.limitedUseAbilities[0].eventRecharge = {
+      on: "combatStart",
+      amount: 1,
+      onlyIfEmpty: true,
+    };
+    return character;
+  };
+
+  it("regains one on initiative when the pool is empty", () => {
+    const plan = planTrigger(relentless(5), "combatStart");
+    expect(plan.updates).toHaveLength(1);
+    expect(plan.updates[0].payload.value).toBe(4);
+    expect(plan.changes).toEqual([
+      {
+        key: "ability:0",
+        label: "Superiority Dice",
+        detail: "Restored 1 of 5",
+      },
+    ]);
+  });
+
+  it("stays quiet while any die is left", () => {
+    expect(planTrigger(relentless(3), "combatStart").changes).toEqual([]);
+  });
+
+  it("counts toward hasTriggerFor", () => {
+    expect(hasTriggerFor(relentless(0), "combatStart")).toBe(true);
+  });
+});

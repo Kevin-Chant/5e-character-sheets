@@ -3,12 +3,17 @@ import { charPath, updateAt } from "src/lib/cursor";
 import { UpdateAction } from "src/lib/hooks/reducers/actions";
 import { calculateCustomFormula } from "src/lib/formula";
 import { rollPoolRestore } from "src/lib/mechanics/resolve";
-import { Character, LimitedUseAbility, RechargeCriteria } from "src/lib/types";
+import {
+  Character,
+  LimitedUseAbility,
+  RechargeCriteria,
+  RechargeEvent,
+} from "src/lib/types";
 
 // Event-based recharge (Dawn, Initiative) that rest.ts doesn't cover.
 // Restores pools only; other trigger effects belong in `Effect`, not here.
 
-export type TriggerEvent = "combatStart" | "startOfTurn" | "endOfTurn" | "dawn";
+export type TriggerEvent = RechargeEvent;
 
 export const TRIGGER_LABELS: Record<TriggerEvent, string> = {
   combatStart: "Combat starts",
@@ -128,6 +133,26 @@ export function planTrigger(
     const total = calculateCustomFormula(ability.maxUses, character);
     const entry = { key: `ability:${index}`, label: ability.info.title };
 
+    // Declarative event recharge wins over phrase matching: partial and
+    // possibly conditional, where a phrase match restores in full.
+    const viaEvent = ability.eventRecharge;
+    if (viaEvent?.on === event) {
+      if (viaEvent.onlyIfEmpty && ability.expended < total) return;
+      const restored = Math.min(viaEvent.amount, ability.expended);
+      if (restored === 0) return;
+      updates.push(
+        updateAt(
+          charPath(FIELD.limitedUseAbilities).at(index).k("expended"),
+          ability.expended - restored,
+        ),
+      );
+      changes.push({
+        ...entry,
+        detail: `Restored ${restored} of ${total}`,
+      });
+      return;
+    }
+
     if (event === "dawn") {
       const tick = tickDawn(character, ability, index, 1);
       if (!tick) return;
@@ -173,6 +198,7 @@ export function hasTriggerFor(
 ): boolean {
   return character.limitedUseAbilities.some(
     (ability) =>
+      ability.eventRecharge?.on === event ||
       matchesTrigger(ability.recharge, event) ||
       // "Every X days" abilities also listen for dawn.
       (event === "dawn" &&

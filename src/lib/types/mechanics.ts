@@ -14,6 +14,24 @@ import { ClassName, CustomFormula, DieDefinition } from "src/lib/types/formula";
 // bundled catalog live in `src/lib/mechanics/`; embedded via
 // `LimitedUseAbility.mechanics`.
 
+// Events the play surface's turn flow can fire pool recharges on
+// (`planTrigger` in play/triggers.ts).
+export type RechargeEvent =
+  | "combatStart"
+  | "startOfTurn"
+  | "endOfTurn"
+  | "dawn";
+
+// Declarative event recharge beyond the pool's own rest string — the Battle
+// Master Relentless shape: "if you roll initiative and have none left,
+// regain one".
+export interface EventRecharge {
+  on: RechargeEvent;
+  amount: number;
+  // Fires only when the pool is fully spent (the "and have none left" clause).
+  onlyIfEmpty?: boolean;
+}
+
 // `special` covers anything outside the standard economy (part of a rest, a
 // trigger on being hit); pair it with `costNote`.
 export type ActionCost =

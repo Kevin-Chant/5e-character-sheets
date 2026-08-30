@@ -21,7 +21,11 @@ import {
   CustomFormulaWithDamage,
   HitDice,
 } from "src/lib/types/formula";
-import { AttackTag, FeatureMechanics } from "src/lib/types/mechanics";
+import {
+  AttackTag,
+  EventRecharge,
+  FeatureMechanics,
+} from "src/lib/types/mechanics";
 
 // The persisted character model. Changing anything reachable from `Character`
 // requires regenerating `src/schema.json` (`pnpm generate-schema`) and, for a
@@ -311,6 +315,10 @@ export interface LimitedUseAbility {
   // items that "regain 1d3 charges daily" store that roll here, rolled when
   // the trigger fires and clamped to what was spent.
   restore?: CustomFormula;
+  // Event-based partial recharge on top of `recharge` (Relentless, Ever-Ready
+  // Shot). Re-derived by `syncClassPools` like `mechanics`, so it appears at
+  // the class level that grants it.
+  eventRecharge?: EventRecharge;
   expended: number;
   // When absent, `mechanics/catalog.ts` is consulted by title; when present,
   // this wins — how homebrew attaches actions/riders without a known name.

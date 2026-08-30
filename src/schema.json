@@ -876,6 +876,24 @@
             ],
             "type": "object"
         },
+        "EventRecharge": {
+            "properties": {
+                "amount": {
+                    "type": "number"
+                },
+                "on": {
+                    "$ref": "#/definitions/RechargeEvent"
+                },
+                "onlyIfEmpty": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "amount",
+                "on"
+            ],
+            "type": "object"
+        },
         "FeatureMechanics": {
             "properties": {
                 "actions": {
@@ -998,6 +1016,9 @@
             "properties": {
                 "daysUntilRecharge": {
                     "type": "number"
+                },
+                "eventRecharge": {
+                    "$ref": "#/definitions/EventRecharge"
                 },
                 "expended": {
                     "type": "number"
@@ -1282,6 +1303,15 @@
                 "size"
             ],
             "type": "object"
+        },
+        "RechargeEvent": {
+            "enum": [
+                "combatStart",
+                "dawn",
+                "endOfTurn",
+                "startOfTurn"
+            ],
+            "type": "string"
         },
         "Record<ArmorType,boolean>": {
             "properties": {

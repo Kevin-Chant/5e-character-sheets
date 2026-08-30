@@ -10,11 +10,7 @@ export const FIGHTER_SUBCLASS_FEATURES: SubclassFeatureTable = {
         detail:
           "Gain proficiency in Arcana or Nature, and learn the prestidigitation or druidcraft cantrip (your choice).",
       },
-      {
-        title: "Arcane Shot",
-        detail:
-          "Twice per short or long rest, when you fire an arrow you can infuse it with one of your known Arcane Shot options for a magical effect. You know two options at 3rd level, gaining more at higher levels.",
-      },
+      // Arcane Shot itself is a limited-use pool — see SUBCLASS_POOLS["Arcane Archer"].
     ],
     7: [
       {

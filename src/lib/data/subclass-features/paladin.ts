@@ -145,13 +145,7 @@ export const PALADIN_SUBCLASS_FEATURES: SubclassFeatureTable = {
           "A limited number of times per long rest (equal to your CHA modifier, minimum 1), use your reaction when you or an ally within 10 ft. is hit to add your CHA modifier (minimum +1) to the target's AC against that attack; if it still misses, you can make one weapon attack against the attacker.",
       },
     ],
-    20: [
-      {
-        title: "Living Legend",
-        detail:
-          "Once per long rest (or by expending a 5th-level spell slot), as a bonus action, gain for 1 minute: advantage on all CHA checks, once per turn the ability to turn a missed weapon attack into a hit, and the ability to reroll one failed saving throw.",
-      },
-    ],
+    // Living Legend (20th) is a limited-use pool — see SUBCLASS_POOLS["Glory"].
   },
   Oathbreaker: {
     3: [
@@ -265,12 +259,6 @@ export const PALADIN_SUBCLASS_FEATURES: SubclassFeatureTable = {
           "When you or a creature within 30 ft. that you can see succeeds on an INT, WIS, or CHA saving throw, you can use your reaction to deal 2d8 + your CHA modifier force damage to the creature that triggered the save.",
       },
     ],
-    20: [
-      {
-        title: "Mortal Bulwark",
-        detail:
-          "Once per long rest (or by expending a 5th-level spell slot), as a bonus action, gain for 1 minute: truesight out to 120 ft., advantage on saving throws against attacks by extraplanar creatures, and hitting an extraplanar creature forces it to make a CHA save or be banished.",
-      },
-    ],
+    // Mortal Bulwark (20th) is a limited-use pool — see SUBCLASS_POOLS["Watchers"].
   },
 };

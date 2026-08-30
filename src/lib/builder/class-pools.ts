@@ -29,6 +29,7 @@ import { martialArtsDie } from "src/lib/builder/class-features";
 import {
   Character,
   CustomFormula,
+  EventRecharge,
   IClass,
   LimitedUseAbility,
   SaveEffect,
@@ -57,6 +58,9 @@ export interface ClassPoolDef {
   // Only granted if the character carries this feature title — for Tasha's
   // optional-feature pools that replace a 2014 feature at the same level.
   requiresFeature?: string;
+  // Event recharge a later feature adds (Relentless at 15); return undefined
+  // below that level. Re-derived like `maxUses`.
+  eventRecharge?: (klass: IClass) => EventRecharge | undefined;
 }
 
 // The value from a step table at a given level: the last entry whose threshold
@@ -1165,6 +1169,38 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
             StatKey.int,
           ],
         }),
+      mechanics: () => ({
+        actions: [
+          {
+            id: "arcane-ward-recharge",
+            name: "Recharge the ward",
+            cost: "free",
+            costNote:
+              "when you cast an abjuration spell of 1st level or higher — the ward regains twice the spell's level in hit points",
+            // The slot was already spent casting the spell; the picker only
+            // names the level, so no expendSlot effect here.
+            choose: { slotLevel: "toExpend" },
+            effects: [
+              {
+                effect: "restoreUses",
+                amount: {
+                  byChosenLevel: {
+                    1: 2,
+                    2: 4,
+                    3: 6,
+                    4: 8,
+                    5: 10,
+                    6: 12,
+                    7: 14,
+                    8: 16,
+                    9: 18,
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      }),
     },
   ],
   Bladesinging: [
@@ -1400,6 +1436,36 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
         }),
     },
   ],
+  "Arcane Archer": [
+    {
+      title: "Arcane Shot",
+      detail:
+        "Once per turn when you fire an arrow as part of the Attack action, apply one of your Arcane Shot options to it.",
+      level: 3,
+      recharge: short,
+      maxUses: () => 2,
+      save: {
+        dc: saveDcFormula(StatKey.int),
+        note: "Arcane Shot save DC. The ability saved against varies by option.",
+      },
+      mechanics: () => ({
+        actions: [
+          spendRollRemind({
+            id: "arcane-shot",
+            name: "Arcane Shot",
+            cost: "free",
+            costNote: "once per turn, when you fire an arrow",
+            note: "Apply one of your Arcane Shot options to the arrow.",
+          }),
+        ],
+      }),
+      // Ever-Ready Shot (15th): roll initiative with none left, regain one.
+      eventRecharge: (k) =>
+        k.level >= 15
+          ? { on: "combatStart", amount: 1, onlyIfEmpty: true }
+          : undefined,
+    },
+  ],
   "Battle Master": [
     {
       title: "Superiority Dice",
@@ -1424,6 +1490,11 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
             [18, StandardDie.d12],
           ]),
         ),
+      // Relentless (15th): roll initiative with none left, regain one.
+      eventRecharge: (k) =>
+        k.level >= 15
+          ? { on: "combatStart", amount: 1, onlyIfEmpty: true }
+          : undefined,
     },
   ],
   Samurai: [
@@ -1455,6 +1526,11 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
           },
         ],
       }),
+      // Tireless Spirit (10th): roll initiative with none left, regain one.
+      eventRecharge: (k) =>
+        k.level >= 10
+          ? { on: "combatStart", amount: 1, onlyIfEmpty: true }
+          : undefined,
     },
   ],
   "Rune Knight": runeKnightPools(),
@@ -1609,6 +1685,11 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
           }),
         ],
       }),
+      // Legion of One (18th): roll initiative with none left, regain one.
+      eventRecharge: (k) =>
+        k.level >= 18
+          ? { on: "combatStart", amount: 1, onlyIfEmpty: true }
+          : undefined,
     },
     {
       title: "Shadow Martyr",
@@ -2003,6 +2084,74 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
       maxUses: (k) => ({
         operation: Operation.addition,
         operands: [1, classLevel(k)],
+      }),
+    },
+  ],
+  // The two paladin capstones that recharge early by burning a 5th-level
+  // slot: the second action is how that's recorded.
+  Glory: [
+    {
+      title: "Living Legend",
+      detail:
+        "For 1 minute: advantage on Charisma checks, once per turn turn a missed weapon attack into a hit, and reroll one failed saving throw.",
+      level: 20,
+      recharge: long,
+      maxUses: () => 1,
+      mechanics: () => ({
+        actions: [
+          spendRollRemind({
+            id: "living-legend",
+            name: "Living Legend",
+            cost: "bonusAction",
+            note: "For 1 minute: advantage on CHA checks, one missed weapon attack per turn becomes a hit, and you may reroll one failed save.",
+          }),
+          {
+            id: "living-legend-slot",
+            name: "Restore with a 5th-level slot",
+            cost: "free",
+            costNote:
+              "expend a 5th-level spell slot to use Living Legend again",
+            effects: [
+              { effect: "expendSlot", level: 5 },
+              { effect: "restoreUses", amount: { fixed: 1 } },
+            ],
+          },
+        ],
+      }),
+    },
+  ],
+  Watchers: [
+    {
+      title: "Mortal Bulwark",
+      detail:
+        "For 1 minute: truesight to 120 ft., advantage against attacks by extraplanar creatures, and your hits can banish them on a failed Charisma save.",
+      level: 20,
+      recharge: long,
+      maxUses: () => 1,
+      save: {
+        dc: saveDcFormula(StatKey.cha),
+        note: "Charisma save when you hit an extraplanar creature, or it is banished to its home plane.",
+      },
+      mechanics: () => ({
+        actions: [
+          spendRollRemind({
+            id: "mortal-bulwark",
+            name: "Mortal Bulwark",
+            cost: "bonusAction",
+            note: "For 1 minute: truesight to 120 ft., advantage on saves against extraplanar attackers, and hitting an extraplanar creature can banish it.",
+          }),
+          {
+            id: "mortal-bulwark-slot",
+            name: "Restore with a 5th-level slot",
+            cost: "free",
+            costNote:
+              "expend a 5th-level spell slot to use Mortal Bulwark again",
+            effects: [
+              { effect: "expendSlot", level: 5 },
+              { effect: "restoreUses", amount: { fixed: 1 } },
+            ],
+          },
+        ],
       }),
     },
   ],
@@ -2415,11 +2564,14 @@ export function syncClassPools(char: Character, klass: IClass): void {
     const recharge = pool.recharge(klass.level);
     // Level-computed mechanics (scaling die/amount) are re-derived like maxUses.
     const mechanics = pool.mechanics?.(klass);
+    const eventRecharge = pool.eventRecharge?.(klass);
     const existing = findPool(char, pool.title);
     if (existing) {
       existing.maxUses = maxUses;
       existing.recharge = recharge;
       if (mechanics) existing.mechanics = mechanics;
+      if (eventRecharge) existing.eventRecharge = eventRecharge;
+      else delete existing.eventRecharge;
       // Backfill for pools granted before save DCs existed.
       if (pool.save && !existing.save) existing.save = pool.save;
     } else {
@@ -2434,6 +2586,7 @@ export function syncClassPools(char: Character, klass: IClass): void {
         recharge,
         expended: 0,
         ...(mechanics ? { mechanics } : {}),
+        ...(eventRecharge ? { eventRecharge } : {}),
         ...(pool.save ? { save: pool.save } : {}),
       });
     }
