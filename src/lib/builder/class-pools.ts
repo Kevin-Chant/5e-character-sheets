@@ -805,6 +805,7 @@ const SORCERER_WILD_MAGIC_TABLE: Effect = {
 };
 
 const STARRY_FORMS = ["Archer", "Chalice", "Dragon"] as const;
+const LUNAR_PHASES = ["Full Moon", "New Moon", "Crescent Moon"] as const;
 
 // College of Spirits' Spirit Tales, rolled with the Bardic Inspiration die —
 // so the reachable rows grow with the bard. "N dice" below means N of that
@@ -2062,6 +2063,36 @@ export const SUBCLASS_POOLS: Record<string, ClassPoolDef[]> = {
       level: 14,
       recharge: long,
       maxUses: () => 1,
+    },
+  ],
+  // The switch cost is conditional (free after a long rest, 1 sorcery point
+  // mid-day from 6th), so the phase actions stay advisory reminders rather
+  // than auto-spending the point.
+  "Lunar Sorcery": [
+    {
+      title: "Lunar Phase",
+      detail:
+        "The moon phase you embody — full, new, or crescent — chosen after each long rest. The phase rides as a condition on your row at the table, so taking one drops the others.",
+      level: 1,
+      recharge: long,
+      maxUses: () => 0,
+      mechanics: (k) => ({
+        actions: LUNAR_PHASES.map((phase) => ({
+          id: `lunar-phase-${phase.toLowerCase().replace(" ", "-")}`,
+          name: `Lunar Phase: ${phase}`,
+          cost: k.level >= 6 ? ("bonusAction" as const) : ("special" as const),
+          costNote:
+            k.level >= 6
+              ? "free after a long rest; 1 sorcery point to switch mid-day — spend it from the pool"
+              : "chosen after each long rest",
+          effects: [
+            {
+              effect: "remind" as const,
+              note: `Add "Lunar Phase: ${phase}" to your row.`,
+            },
+          ],
+        })),
+      }),
     },
   ],
   Hexblade: [

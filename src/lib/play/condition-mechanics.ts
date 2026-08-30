@@ -78,6 +78,25 @@ export const CONDITION_MECHANICS: Record<string, ConditionMechanics> = {
       },
     ],
   },
+  // Lunar Sorcery's three phases — the same stance shape as Starry Form.
+  // The phase itself is passive; its table effects arrive at 6th (metamagic
+  // discount) and 14th (Lunar Empowerment), so the summaries carry level tags
+  // the static table can't check.
+  "Lunar Phase: Full Moon": {
+    stance: "Lunar Phase",
+    summary:
+      "Abjuration/Divination metamagic discounted (6th); sheds light, with advantage on Perception and Investigation checks made within it (14th)",
+  },
+  "Lunar Phase: New Moon": {
+    stance: "Lunar Phase",
+    summary:
+      "Enchantment/Necromancy metamagic discounted (6th); advantage on Stealth checks, and attacks against you in darkness have disadvantage (14th)",
+  },
+  "Lunar Phase: Crescent Moon": {
+    stance: "Lunar Phase",
+    summary:
+      "Illusion/Transmutation metamagic discounted (6th); resistance to necrotic and radiant damage (14th)",
+  },
   Bless: {
     summary: "+1d4 to attack rolls and saving throws",
     riders: [

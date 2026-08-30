@@ -900,7 +900,7 @@ export const SUBCLASSES: CatalogSubclass[] = [
           {
             title: "Strand of the Moon",
             detail:
-              "You learn extra spells tied to lunar phases and gain the Sacred Flame cantrip. As a bonus action you can shift between a full-, new-, or crescent-moon phase.",
+              "You learn extra spells tied to lunar phases and gain the Sacred Flame cantrip. After each long rest you choose a full-, new-, or crescent-moon phase to embody; from 6th level you can also switch as a bonus action for 1 sorcery point.",
           },
         ],
         // Sacred Flame; Lunar Embodiment tiers live in the sorcerer subclass-spells table.

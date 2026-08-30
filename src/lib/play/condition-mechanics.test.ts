@@ -135,3 +135,25 @@ describe("stances", () => {
     expect(conditionRiders(["Starry Form: Dragon"], "attack")).toEqual([]);
   });
 });
+
+describe("lunar phases", () => {
+  const PHASES = [
+    "Lunar Phase: Full Moon",
+    "Lunar Phase: New Moon",
+    "Lunar Phase: Crescent Moon",
+  ];
+
+  it("offers all three phases with summaries, grouped exclusively", () => {
+    for (const phase of PHASES) {
+      expect(WIRED_CONDITION_NAMES).toContain(phase);
+      expect(conditionSummary(phase)).toBeTruthy();
+      expect(stanceGroupOf(phase)).toBe("Lunar Phase");
+    }
+  });
+
+  it("keeps the lunar group apart from Starry Form", () => {
+    expect(stanceGroupOf("Lunar Phase: Full Moon")).not.toBe(
+      stanceGroupOf("Starry Form: Archer"),
+    );
+  });
+});
