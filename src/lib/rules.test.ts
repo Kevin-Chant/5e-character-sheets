@@ -490,6 +490,94 @@ describe("equippedArmorAC", () => {
   });
 });
 
+describe("equippedArmorAC from features", () => {
+  // DEX +4, CON +2, WIS +3
+  const withFeatures = (
+    titles: string[],
+    {
+      race = "Human",
+      classes = [OfficialClass.Fighter],
+      equipment = [],
+    }: {
+      race?: string;
+      classes?: OfficialClass[];
+      equipment?: EquipmentItem[];
+    } = {},
+  ): Character => {
+    const c = structuredClone(defaultCharacter);
+    Object.assign(c.stats, { dex: 18, con: 14, wis: 16 });
+    c.race = { ...c.race, name: race };
+    c.class = classes.map((name) => ({ id: randomUUID(), name, level: 1 }));
+    c.features = titles.map((title) => ({ title, titleFormulas: [] }));
+    c.equipment = equipment;
+    return c;
+  };
+  const shield = () => item({ shield: { bonus: 2 }, equipped: true });
+  const leather = () =>
+    item({
+      armor: { base: 11, category: "light", dex: "full" },
+      equipped: true,
+    });
+  const { Monk, Barbarian, Sorcerer } = OfficialClass;
+  const defense = ["Unarmored Defense"];
+
+  it.each([
+    ["monk", defense, { classes: [Monk] }, 17],
+    ["barbarian", defense, { classes: [Barbarian] }, 16],
+    ["draconic", ["Draconic Resilience"], { classes: [Sorcerer] }, 17],
+    ["Carapace", ["Carapace"], { race: "Simic Hybrid" }, 17],
+    ["Lizardfolk", ["Natural Armor"], { race: "Lizardfolk" }, 17],
+    ["Loxodon", ["Natural Armor"], { race: "Loxodon" }, 14],
+    ["Tortle", ["Natural Armor"], { race: "Tortle" }, 17],
+    ["Warforged", ["Integrated Protection"], { race: "Warforged" }, 15],
+  ])("%s, unarmored", (_name, titles, options, ac) => {
+    expect(equippedArmorAC(withFeatures(titles, options))).toBe(ac);
+  });
+
+  it("drops the monk's option, but not the barbarian's, with a shield", () => {
+    const ac = (cls: OfficialClass) =>
+      equippedArmorAC(
+        withFeatures(defense, { classes: [cls], equipment: [shield()] }),
+      );
+    expect(ac(Monk)).toBe(16); // 10 + 4 + 2
+    expect(ac(Barbarian)).toBe(18); // 10 + 4 + 2 + 2
+  });
+
+  it("ignores unarmored options while armor is worn", () => {
+    expect(
+      equippedArmorAC(
+        withFeatures(defense, { classes: [Monk], equipment: [leather()] }),
+      ),
+    ).toBe(15);
+  });
+
+  it("keeps the Warforged bonus in armor", () => {
+    expect(
+      equippedArmorAC(
+        withFeatures(["Integrated Protection"], { equipment: [leather()] }),
+      ),
+    ).toBe(16);
+  });
+
+  it("uses only the first class's Unarmored Defense", () => {
+    const ac = (...classes: OfficialClass[]) =>
+      equippedArmorAC(withFeatures([...defense, ...defense], { classes }));
+    expect(ac(Barbarian, Monk)).toBe(16);
+    expect(ac(Monk, Barbarian)).toBe(17);
+  });
+
+  it("takes the best option rather than stacking them", () => {
+    expect(
+      equippedArmorAC(
+        withFeatures([...defense, "Natural Armor"], {
+          race: "Tortle",
+          classes: [Barbarian],
+        }),
+      ),
+    ).toBe(17);
+  });
+});
+
 describe("weight unit conversion", () => {
   it("round-trips lb → display unit → lb", () => {
     expect(weightToLb(weightInUnit(100, "lb"), "lb")).toBeCloseTo(100);

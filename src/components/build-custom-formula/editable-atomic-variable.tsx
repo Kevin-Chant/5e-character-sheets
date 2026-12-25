@@ -182,6 +182,7 @@ export function EditableAtomicVariable({
     inputElement = (
       <p>
         Equipped Armor AC ({equippedArmorAC(character)}) — from equipped gear
+        and features like Unarmored Defense
       </p>
     );
   } else if (isClassLevel(atomicVar)) {

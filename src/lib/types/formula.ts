@@ -25,8 +25,8 @@ export interface ClassLevel {
   classLevel: UUID;
 }
 
-// Live AC from equipped armor/shields (see `equippedArmorAC`); falls back to
-// 10 + DEX unarmored. Marker object rather than a bare string so type guards
+// Live AC from equipped armor/shields (see `equippedArmorAC`); with none,
+// the best unarmored AC the character's features allow. Marker object rather than a bare string so type guards
 // can distinguish it structurally.
 export interface EquippedArmor {
   equippedArmor: true;

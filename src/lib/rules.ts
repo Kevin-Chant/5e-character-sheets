@@ -319,25 +319,103 @@ function armorDexBonus(
   }
 }
 
+interface UnarmoredAC {
+  feature: string;
+  // Set where the title alone is ambiguous: several races share "Natural
+  // Armor" and two classes share "Unarmored Defense", each with its own math.
+  race?: string;
+  className?: OfficialClass;
+  base: number;
+  stats: StatKey[];
+  noShield?: boolean;
+}
+
+const UNARMORED_AC: UnarmoredAC[] = [
+  {
+    feature: "Unarmored Defense",
+    className: OfficialClass.Barbarian,
+    base: 10,
+    stats: [StatKey.dex, StatKey.con],
+  },
+  {
+    feature: "Unarmored Defense",
+    className: OfficialClass.Monk,
+    base: 10,
+    stats: [StatKey.dex, StatKey.wis],
+    noShield: true,
+  },
+  { feature: "Draconic Resilience", base: 13, stats: [StatKey.dex] },
+  { feature: "Carapace", base: 13, stats: [StatKey.dex] },
+  {
+    feature: "Natural Armor",
+    race: "Lizardfolk",
+    base: 13,
+    stats: [StatKey.dex],
+  },
+  {
+    feature: "Natural Armor",
+    race: "Loxodon",
+    base: 12,
+    stats: [StatKey.con],
+  },
+  { feature: "Natural Armor", race: "Tortle", base: 17, stats: [] },
+];
+
+// Flat AC a feature adds whether or not armor is worn.
+const FEATURE_AC_BONUS: Record<string, number> = {
+  "integrated protection": 1,
+};
+
+// Best AC with no body armor on, shields included.
+function unarmoredAC(
+  character: Character,
+  featureTitles: Set<string>,
+  shieldBonus: number,
+  hasShield: boolean,
+): number {
+  // PHB p.164: a second class doesn't grant Unarmored Defense again, so only
+  // the earliest class with it counts.
+  const defenseClass = character.class.find((k) =>
+    UNARMORED_AC.some((o) => o.className === k.name),
+  )?.name;
+  const options = UNARMORED_AC.filter(
+    (o) =>
+      featureTitles.has(o.feature.toLowerCase()) &&
+      (!o.race || o.race === character.race.name) &&
+      (!o.className || o.className === defenseClass) &&
+      !(o.noShield && hasShield),
+  );
+  return (
+    Math.max(
+      10 + modifier(character.stats[StatKey.dex]),
+      ...options.map(
+        (o) => o.base + sum(o.stats.map((s) => modifier(character.stats[s]))),
+      ),
+    ) + shieldBonus
+  );
+}
+
 // AC from the character's equipped armor and shields — the `equippedArmor`
 // formula leaf. Body armor sets the base (best AC wins if several equipped);
-// none equipped falls back to unarmored 10 + DEX. Shield bonuses add on top.
+// none equipped falls back to the best unarmored AC the features allow.
 export function equippedArmorAC(character: Character): number {
   const equipped = character.equipment.filter((i) => i.equipped);
   const dexMod = modifier(character.stats[StatKey.dex]);
-  const mediumArmorMaster = (character.features ?? []).some(
-    (f) => f.title.trim().toLowerCase() === "medium armor master",
+  const featureTitles = new Set(
+    (character.features ?? []).map((f) => f.title.trim().toLowerCase()),
   );
+  const mediumArmorMaster = featureTitles.has("medium armor master");
   const armorValues = equipped
     .filter((i) => i.armor)
     .map(
       (i) => i.armor!.base + armorDexBonus(i.armor!, dexMod, mediumArmorMaster),
     );
-  const shieldBonus = sum(
-    equipped.filter((i) => i.shield).map((i) => i.shield!.bonus),
-  );
-  const base = armorValues.length ? Math.max(...armorValues) : 10 + dexMod;
-  return base + shieldBonus;
+  const shields = equipped.filter((i) => i.shield);
+  const shieldBonus = sum(shields.map((i) => i.shield!.bonus));
+  const ac = armorValues.length
+    ? Math.max(...armorValues) + shieldBonus
+    : unarmoredAC(character, featureTitles, shieldBonus, shields.length > 0);
+  return ac + sum([...featureTitles].map((t) => FEATURE_AC_BONUS[t] ?? 0));
 }
 
 // Features adding hit points for every level, which the class tables can't

@@ -21,6 +21,7 @@ import { syncRacePools } from "src/lib/builder/class-pools";
 import { defaultCharacter } from "src/lib/data/default-data";
 import { weightForItem } from "src/lib/data/equipment-weights";
 import { totalEquipmentWeightLb } from "src/lib/rules";
+import { calculateCustomFormula } from "src/lib/formula";
 import {
   chosenIn,
   resistancesFromOptions,
@@ -42,6 +43,34 @@ const highElfWizard = (): BuilderState => ({
   name: "Maelina",
   playerName: "Kevin",
   alignment: Alignment["Chaotic Good"],
+});
+
+describe("buildCharacter — feature-derived AC", () => {
+  // Goes through the real catalogs, so renaming a trait the AC table matches fails.
+  const acOf = (overrides: Partial<BuilderState>) => {
+    const char = buildCharacter({
+      ...defaultBuilderState(),
+      mode: "guided",
+      scoreMethod: "manual",
+      acceptClassEquipment: false,
+      baseStats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      ...overrides,
+    });
+    char.stats = { str: 10, dex: 14, con: 16, int: 10, wis: 18, cha: 10 };
+    return calculateCustomFormula(char.acFormula, char);
+  };
+
+  it.each([
+    [{ classIndex: "monk" }, 16],
+    [{ classIndex: "barbarian" }, 15],
+    [{ classIndex: "sorcerer", subclass: "Draconic Bloodline" }, 15],
+    [{ raceIndex: "lizardfolk" }, 15],
+    [{ raceIndex: "loxodon" }, 15],
+    [{ raceIndex: "tortle" }, 17],
+    [{ raceIndex: "warforged" }, 13],
+  ])("%o has AC %i", (overrides, ac) => {
+    expect(acOf(overrides)).toBe(ac);
+  });
 });
 
 describe("buildCharacter — guided High Elf Wizard", () => {

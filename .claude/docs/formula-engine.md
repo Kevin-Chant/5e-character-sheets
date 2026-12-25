@@ -30,6 +30,14 @@ in prose. **Whenever a new field needs a computed value, reuse `CustomFormula`
 rather than inventing a bespoke calc path** — every consumer below comes for
 free.
 
+The `equippedArmor` leaf resolves through `equippedArmorAC` in
+`src/lib/rules.ts`: worn body armor, or else the best unarmored option, plus
+shields. Features that replace the unarmored base (Unarmored Defense, Draconic
+Resilience, Natural Armor) are `UNARMORED_AC` rows there, matched by feature
+title plus race/class where titles collide; flat always-on bonuses (Integrated
+Protection) are `FEATURE_AC_BONUS`. Both are derived, never stored in
+`acFormula`.
+
 ## Two passes over one tree: calculate and format
 
 The engine walks the same tree two ways, and keeping them separate is the
