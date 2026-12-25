@@ -15,6 +15,7 @@
 //   --only <name>     run one scenario: gameplay | editing | reload | dmboard |
 //                     pickup | assign | initiative | damage | table | rejoin |
 //                     multisession |
+//                     agent |
 //                     dmreturn | dropout | tabledropout | deploy | invite
 //   --headed          show the browsers
 //   --slow <ms>       slow motion, for watching a failure happen
@@ -24,6 +25,7 @@
 // House rule: never sleep, always wait for a named condition, so a failure
 // says which step didn't happen.
 import { readFileSync, mkdirSync } from "fs";
+import { execFile } from "child_process";
 import { randomUUID } from "crypto";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -248,6 +250,17 @@ async function joinGame(client, code, playAs, tableName) {
   await untilBoard(client.page);
 }
 
+// Run the sheet CLI against the smoke sidecar. Resolves whatever it exits with.
+const sheetCli = (...args) =>
+  new Promise((resolve) => {
+    execFile(
+      "node",
+      [join(root, "scripts/sheet.mjs"), ...args, "--host", SIDECAR],
+      (error, stdout, stderr) =>
+        resolve({ code: error ? error.code : 0, stdout, stderr }),
+    );
+  });
+
 // --- Scenarios ---------------------------------------------------------------
 
 const scenarios = {
@@ -294,6 +307,72 @@ const scenarios = {
     check("round propagated", true, true);
 
     return [dm, player];
+  },
+
+  // An agent reads and edits a shared sheet through scripts/sheet.mjs.
+  async agent(browser) {
+    const host = await openClient(browser, "multiclass", "host");
+    const { uuid } = host.character;
+
+    const early = await sheetCli("read", uuid);
+    check("a sheet nobody shares is refused", early.code, 1);
+
+    await host.page.click("text=Open a sheet and share it");
+    await untilPath(host.page, "/sheet");
+    await host.page.getByText(host.name, { exact: false }).first().click();
+    await untilText(host.page, "Start live session");
+    await host.page.click("text=Start live session");
+    await untilText(host.page, "End live session");
+    await host.page.locator('.modal-content [aria-label="Close"]').click();
+
+    const read = await sheetCli("read", uuid, "name");
+    check("read returns bare JSON", JSON.parse(read.stdout), host.name);
+
+    const blind = await sheetCli("set", uuid, "name", '"Agent Smith"');
+    check("replacing a value unseen is refused", blind.code, 1);
+
+    const typo = ["set", uuid, "stats.strength", "12"];
+    const held = await sheetCli(...typo);
+    check("an unknown key is refused", held.code, 1);
+    check(
+      "and named for confirmation",
+      held.stderr.includes('--allow-unknown "stats.strength"'),
+      true,
+    );
+    const allowed = await sheetCli(
+      ...typo,
+      "--allow-unknown",
+      "stats.strength",
+    );
+    check("a confirmed unknown key is sent", allowed.code, 0);
+
+    const set = await sheetCli(
+      "set",
+      uuid,
+      "name",
+      '"Agent Smith"',
+      "--expect",
+      JSON.stringify(host.name),
+    );
+    check("an edit is confirmed", set.code, 0);
+    await untilText(host.page, "Agent Smith");
+    await until(
+      host.page,
+      "the host to save the agent's edit",
+      (id) =>
+        JSON.parse(localStorage.getItem("dndcharactersheets_characters"))[id]
+          ?.name === "Agent Smith",
+      uuid,
+    );
+    check("the host shows and saves it", true, true);
+
+    const undoFile = set.stdout.match(/^Undo: sheet set \S+ (.+)$/m)[1];
+    const undone = await sheetCli("set", uuid, undoFile);
+    check("the undo file is accepted", undone.code, 0);
+    await untilText(host.page, host.name);
+    check("undo reaches the host", true, true);
+
+    return [host];
   },
 
   // A shared character code lands on the sheet, not the lobby.

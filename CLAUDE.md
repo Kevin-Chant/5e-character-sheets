@@ -16,6 +16,7 @@ Package manager is **pnpm** (pinned via `packageManager`). Node 22+.
 - `pnpm run ci` — schema:check + lint + type-check + test, in sequence. The local pre-push check; GitHub Actions runs the same four as **parallel jobs** (`.github/workflows/ci.yml`), so add any new check to both. **Note:** must be `pnpm run ci`; bare `pnpm ci` hits a reserved pnpm command and fails.
 - `pnpm generate-schema` — regenerates `src/schema.json` from the `Character` type. Run after changing the character model (also runs in `build`).
 - `pnpm session-smoke` — drive several real browsers through the session flows against a running `pnpm dev` + `pnpm server` and assert what converges. The committed hand-check for the WAMP paths, which jsdom can't reach. `--only <scenario>`, `--headed`, `--slow`, `--shots`.
+- `node scripts/sheet.mjs read|diff|set <uuid>` — read and edit a live-shared sheet from the command line (`--help`). The `edit-sheet` skill drives it; see [`.claude/docs/agent-editing.md`](.claude/docs/agent-editing.md).
 - `pnpm screenshot` — render a route/fixture to a PNG for visual iteration. **Invoke via `pnpm screenshot` (not `node scripts/...`) and always pass `--out` to your scratchpad** to avoid permission prompts and stray repo PNGs — see [`.claude/docs/screenshotting.md`](.claude/docs/screenshotting.md) (covers the fixtures, flags, and the `#detail`-scroll gotcha).
 
 Full local dev is two processes: `pnpm dev` + `pnpm server`.

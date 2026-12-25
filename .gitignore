@@ -29,6 +29,9 @@
 # stray screenshot.mjs output (always pass --out to your scratchpad instead)
 /screenshot.png
 
+# undo files written by scripts/sheet.mjs
+/.sheet-edits
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
