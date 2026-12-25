@@ -9,6 +9,9 @@ import { defaultCharacter } from "./data/default-data";
 import {
   availableSpellSlots,
   carryingCapacityLb,
+  carryingStrength,
+  effectiveSpeeds,
+  getPassivePerceptionFormula,
   expendedSpellSlots,
   countAttunedItems,
   describeDeathSave,
@@ -30,7 +33,7 @@ import {
   preparedSpellsFor,
   itemAbilityActive,
 } from "./rules";
-import { Character, EquipmentItem } from "./types";
+import { AttackTag, Character, EquipmentItem } from "./types";
 import { UUID } from "crypto";
 import {
   calculateCustomFormula,
@@ -399,6 +402,7 @@ describe("equippedArmorAC", () => {
   const withGear = (...equipment: EquipmentItem[]): Character => {
     const c = structuredClone(defaultCharacter);
     c.stats.dex = 20;
+    c.features = [];
     c.equipment = equipment;
     return c;
   };
@@ -575,6 +579,108 @@ describe("equippedArmorAC from features", () => {
         }),
       ),
     ).toBe(17);
+  });
+});
+
+describe("features conditional on worn gear", () => {
+  const withFeatures = (
+    titles: string[],
+    equipment: EquipmentItem[] = [],
+    klass?: { name: OfficialClass; level: number },
+  ): Character => {
+    const c = structuredClone(defaultCharacter);
+    c.features = titles.map((title) => ({ title, titleFormulas: [] }));
+    c.equipment = equipment;
+    c.speeds = { walk: 30, climb: 20, fly: 40 };
+    if (klass) c.class = [{ id: randomUUID(), ...klass }];
+    return c;
+  };
+  const armor = (category: "light" | "heavy") =>
+    item({ armor: { base: 12, category, dex: "none" }, equipped: true });
+  const shield = () => item({ shield: { bonus: 2 }, equipped: true });
+  const weapon = (tags: AttackTag[], quantity = 1) =>
+    item({
+      quantity,
+      equipped: true,
+      weapon: { attack: { id: randomUUID(), name: "w", formula: {}, tags } },
+    });
+  const bonusOf = (title: string, equipment: EquipmentItem[]) =>
+    equippedArmorAC(withFeatures([title], equipment)) -
+    equippedArmorAC(withFeatures([], equipment));
+
+  it("Defense needs armor", () => {
+    expect(bonusOf("Defense", [])).toBe(0);
+    expect(bonusOf("Defense", [shield()])).toBe(0);
+    expect(bonusOf("Defense", [armor("light")])).toBe(1);
+  });
+
+  it("Soul of the Forge needs heavy armor", () => {
+    expect(bonusOf("Soul of the Forge", [armor("light")])).toBe(0);
+    expect(bonusOf("Soul of the Forge", [armor("heavy")])).toBe(1);
+  });
+
+  it("Dual Wielder needs two melee weapons and no shield", () => {
+    const sword = () => weapon(["melee"]);
+    expect(bonusOf("Dual Wielder", [sword()])).toBe(0);
+    expect(bonusOf("Dual Wielder", [sword(), sword()])).toBe(1);
+    expect(bonusOf("Dual Wielder", [weapon(["melee"], 2)])).toBe(1);
+    expect(bonusOf("Dual Wielder", [sword(), sword(), shield()])).toBe(0);
+    expect(bonusOf("Dual Wielder", [sword(), weapon(["ranged"])])).toBe(0);
+    expect(
+      bonusOf("Dual Wielder", [sword(), weapon(["melee", "two-handed"])]),
+    ).toBe(0);
+  });
+
+  it.each([
+    [1, 30],
+    [2, 40],
+    [6, 45],
+    [10, 50],
+    [14, 55],
+    [18, 60],
+  ])("Unarmored Movement at monk %i walks %i ft.", (level, walk) => {
+    const monk = { name: OfficialClass.Monk, level };
+    const speeds = (gear: EquipmentItem[]) =>
+      effectiveSpeeds(withFeatures(["Unarmored Movement"], gear, monk));
+    expect(speeds([]).walk).toBe(walk);
+    expect(speeds([]).fly).toBe(walk + 10);
+    expect(speeds([shield()]).walk).toBe(30);
+    expect(speeds([armor("light")]).walk).toBe(30);
+  });
+
+  it("Fast Movement only minds heavy armor", () => {
+    const walk = (gear: EquipmentItem[]) =>
+      effectiveSpeeds(withFeatures(["Fast Movement"], gear)).walk;
+    expect(walk([armor("light"), shield()])).toBe(40);
+    expect(walk([armor("heavy")])).toBe(30);
+  });
+
+  it("raises only the modes a feature names, and never adds one", () => {
+    expect(effectiveSpeeds(withFeatures(["Aura of Alacrity"]))).toEqual({
+      walk: 40,
+      climb: 20,
+      fly: 40,
+    });
+    expect(effectiveSpeeds(withFeatures(["Superior Mobility"]))).toEqual({
+      walk: 40,
+      climb: 30,
+      fly: 40,
+    });
+  });
+
+  it("doubles carrying strength for Powerful and Equine Build", () => {
+    const str = defaultCharacter.stats.str;
+    expect(carryingStrength(withFeatures([]))).toBe(str);
+    expect(carryingStrength(withFeatures(["Powerful Build"]))).toBe(str * 2);
+    expect(carryingStrength(withFeatures(["Equine Build"]))).toBe(str * 2);
+  });
+
+  it("adds Observant's 5 to passive Perception", () => {
+    const passive = (titles: string[]) => {
+      const c = withFeatures(titles);
+      return calculateCustomFormula(getPassivePerceptionFormula(c), c);
+    };
+    expect(passive(["Observant"]) - passive([])).toBe(5);
   });
 });
 

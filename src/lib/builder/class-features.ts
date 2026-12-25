@@ -36,7 +36,8 @@ import {
 export interface FightingStyle {
   name: string;
   summary: string;
-  // +1 AC folded into the AC formula (Defense).
+  // Folded into the AC formula only when that formula lacks the
+  // `equippedArmor` leaf, which already derives it (Defense).
   acBonus?: number;
   // Field-writing grants (e.g. Blind Fighting's blindsight), applied via
   // applyLevelEffects.
@@ -62,7 +63,7 @@ export const FIGHTING_STYLES: FightingStyle[] = [
   },
   {
     name: "Defense",
-    summary: "+1 AC while wearing armor (folded into your AC formula).",
+    summary: "+1 AC while wearing armor.",
     acBonus: 1,
   },
   {

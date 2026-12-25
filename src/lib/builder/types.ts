@@ -1,5 +1,6 @@
 import {
   Alignment,
+  PB,
   SkillName,
   StandardDie,
   StatKey,
@@ -113,9 +114,11 @@ export interface LevelEffects {
   // In feet. Only ever raised (a race's 60 ft. darkvision outlives a
   // feature's 30).
   senses?: Partial<Senses>;
-  // Ability modifier added to the initiative formula, guarded against
+  // Ability modifier (or PB) added to the initiative formula, guarded against
   // double-application.
-  initiativeAbility?: StatKey;
+  initiativeAbility?: StatKey | typeof PB;
+  // Ability modifier added to a skill's bonus, guarded the same way.
+  skillBonuses?: Partial<Record<SkillName, StatKey>>;
 }
 
 // A class's subclass. `grants` carries level-1 mechanics and is only present

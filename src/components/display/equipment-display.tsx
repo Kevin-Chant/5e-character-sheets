@@ -1,5 +1,5 @@
 import classNames from "classnames";
-import { FIELD, StatKey } from "src/lib/data/data-definitions";
+import { FIELD } from "src/lib/data/data-definitions";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
 import { useEditMode } from "src/lib/hooks/use-edit-mode";
 import { useSettings } from "src/lib/hooks/use-settings";
@@ -7,6 +7,7 @@ import { useTargetedField } from "src/lib/hooks/use-targeted-field";
 import { charPath, updateAt } from "src/lib/cursor";
 import {
   carryingCapacityLb,
+  carryingStrength,
   encumberedThresholdLb,
   formatWeight,
   heavilyEncumberedThresholdLb,
@@ -34,7 +35,7 @@ export default function EquipmentDisplay() {
   const equipment = character.equipment;
   const path = charPath(FIELD.equipment);
 
-  const strScore = character.stats[StatKey.str];
+  const strScore = carryingStrength(character);
   const totalWeightLb = totalEquipmentWeightLb(equipment);
   const capacityLb = carryingCapacityLb(strScore);
   const overCapacity = totalWeightLb > capacityLb;

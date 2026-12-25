@@ -10,7 +10,7 @@ import { calculateCustomFormula } from "src/lib/formula";
 import { getPB, modifier } from "src/lib/rules";
 import { initiativeModifierFor } from "src/lib/play/initiative";
 import { conditionSummary } from "src/lib/play/condition-mechanics";
-import { checkLabel, checkModifier } from "src/lib/play/checks";
+import { checkAbility, checkLabel, checkModifier } from "src/lib/play/checks";
 import { rollD20Check } from "src/lib/roll";
 import { randomUUID } from "src/lib/browser";
 import { Character } from "src/lib/types";
@@ -255,6 +255,7 @@ function RollCallCard() {
                 spec: {
                   kind: "check",
                   modifier: mod,
+                  ability: checkAbility(rollCall.check),
                   ...(rollCall.check.kind === "save" ? { save: true } : {}),
                 },
                 attemptBase: sent?.attempt ?? 0,

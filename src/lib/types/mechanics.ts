@@ -169,6 +169,10 @@ export type RollRider = RollRiderKind & { requires?: RiderCondition };
 
 type RollRiderKind =
   | { rider: "minimumTotal"; value: CustomFormula } // total can't come out below this (Durable)
+  // A check's total can't come out below this raw ability score (Indomitable
+  // Might). Separate from `minimumTotal` because a stat leaf in a formula
+  // resolves to the modifier.
+  | { rider: "minimumAbilityScore"; ability: StatKey }
   | { rider: "minimumDie"; value: number } // dice below this count as this (Reliable Talent's 10)
   // Reroll dice at or below threshold once, keeping the new roll (Great
   // Weapon Fighting, Halfling Luck).

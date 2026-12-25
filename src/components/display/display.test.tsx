@@ -133,6 +133,13 @@ describe("SpeedDisplay", () => {
     expect(screen.getByText("Speed")).toBeInTheDocument();
   });
 
+  it("includes feature bonuses the stored speed leaves out", () => {
+    const character = aCharacter();
+    character.features = [{ title: "Aura of Alacrity", titleFormulas: [] }];
+    renderWithCharacter(<SpeedDisplay />, { character });
+    expect(screen.getByText("40")).toBeInTheDocument();
+  });
+
   it("opens the speeds editor on click in edit mode only", async () => {
     const { setTargetedFieldStack } = renderWithCharacter(<SpeedDisplay />);
     await userEvent.click(screen.getByText("30"));

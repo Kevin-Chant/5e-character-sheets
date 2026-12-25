@@ -1423,6 +1423,34 @@
                     "allOf": [
                         {
                             "properties": {
+                                "ability": {
+                                    "$ref": "#/definitions/StatKey"
+                                },
+                                "rider": {
+                                    "const": "minimumAbilityScore",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "ability",
+                                "rider"
+                            ],
+                            "type": "object"
+                        },
+                        {
+                            "properties": {
+                                "requires": {
+                                    "$ref": "#/definitions/RiderCondition"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    ]
+                },
+                {
+                    "allOf": [
+                        {
+                            "properties": {
                                 "rider": {
                                     "const": "minimumDie",
                                     "type": "string"

@@ -34,9 +34,12 @@ The `equippedArmor` leaf resolves through `equippedArmorAC` in
 `src/lib/rules.ts`: worn body armor, or else the best unarmored option, plus
 shields. Features that replace the unarmored base (Unarmored Defense, Draconic
 Resilience, Natural Armor) are `UNARMORED_AC` rows there, matched by feature
-title plus race/class where titles collide; flat always-on bonuses (Integrated
-Protection) are `FEATURE_AC_BONUS`. Both are derived, never stored in
-`acFormula`.
+title plus race/class where titles collide; flat bonuses (Integrated Protection,
+Defense, Dual Wielder) are `FEATURE_AC_BONUS`, optionally gated on worn gear.
+Both are derived, never stored in `acFormula`. `effectiveSpeeds` does the same
+for speed: `Character.speeds` holds the base, `FEATURE_SPEED_BONUS` adds
+Unarmored Movement and the like, so display code reads `effectiveSpeeds`, not
+`speeds`.
 
 ## Two passes over one tree: calculate and format
 

@@ -245,7 +245,7 @@ and which to reach for:
 Archery is the case that motivated `requires`: it _was_ opt-in only because the
 sheet couldn't tell a ranged weapon from a thrown melee one, and now it can.
 Dueling keeps its tick because tags rule out the two-handed case but not the
-"no other weapon held" one. (Defense folds +1 into `acFormula` at grant time;
+"no other weapon held" one. (Defense is derived by `equippedArmorAC` while armor is worn;
 Great Weapon Fighting is a reroll rider now gated on a two-handed melee weapon
 rather than applying to every damage roll.)
 
@@ -488,8 +488,8 @@ Beyond pools, the wizards grant: per-level class-feature prose
 Aura of Protection, …; pool-backed features stay out to avoid doubling),
 per-level **subclass** prose (see below),
 **fighting styles** (fighter 1 in the guided builder, paladin/ranger 2 in
-level-up — bare style names so catalog riders match, Defense folds +1 into the
-AC formula), and **eldritch invocations** (whenever the warlock's known count
+level-up — bare style names so catalog riders match, Defense is
+derived from its title), and **eldritch invocations** (whenever the warlock's known count
 grows). Level-up spell pickers gate on `maxSpellLevelForClass` (rules.ts): the
 leveled class's own single-classed progression at its new level — the RAW
 spells-known rule — not the pooled multiclass slots.

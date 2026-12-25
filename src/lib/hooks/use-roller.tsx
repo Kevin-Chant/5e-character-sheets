@@ -1,6 +1,6 @@
 import React, { useContext, useState } from "react";
 import { randomUUID } from "src/lib/browser";
-import { HitDie, SkillName } from "src/lib/data/data-definitions";
+import { HitDie, SkillName, StatKey } from "src/lib/data/data-definitions";
 import {
   Attack,
   CustomFormula,
@@ -20,6 +20,8 @@ export type RollSpec =
       modifier: number;
       save?: boolean;
       skill?: SkillName;
+      // Derived from `skill` when that is set.
+      ability?: StatKey;
       proficient?: boolean;
     }
   | { kind: "formula"; formula: CustomFormula }

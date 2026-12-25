@@ -23,6 +23,9 @@ export function checkLabel(check: RollCallCheck): string {
   return check.skill;
 }
 
+export const checkAbility = (check: RollCallCheck): StatKey =>
+  check.kind === "skill" ? SKILL_SOURCE_STATS[check.skill] : check.stat;
+
 // Double PB for expertise, PB for proficiency, half PB (rounded down) for
 // Jack of All Trades, else none. Mirrors the sheet's skills column.
 function proficiencyContribution(

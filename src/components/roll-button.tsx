@@ -1,6 +1,6 @@
 import classNames from "classnames";
 import { FaDiceD20 } from "react-icons/fa6";
-import { HitDie, SkillName } from "src/lib/data/data-definitions";
+import { HitDie, SkillName, StatKey } from "src/lib/data/data-definitions";
 import {
   Attack,
   CustomFormula,
@@ -20,6 +20,8 @@ interface RollButtonProps {
   // Which skill a check is for, and whether it already adds proficiency —
   // what skill-scoped riders need to decide.
   skill?: SkillName;
+  // For a bare ability check, which has no skill.
+  ability?: StatKey;
   proficient?: boolean;
   hitDie?: HitDie;
   deathSave?: boolean;
@@ -38,6 +40,7 @@ export default function RollButton({
   savingThrow,
   formula,
   skill,
+  ability,
   proficient,
   hitDie,
   deathSave,
@@ -55,7 +58,7 @@ export default function RollButton({
     toHit !== undefined || save !== undefined || damage !== undefined || spell;
   const spec: RollSpec | undefined =
     check !== undefined
-      ? { kind: "check", modifier: check, skill, proficient }
+      ? { kind: "check", modifier: check, skill, ability, proficient }
       : savingThrow !== undefined
         ? { kind: "check", modifier: savingThrow, save: true }
         : formula

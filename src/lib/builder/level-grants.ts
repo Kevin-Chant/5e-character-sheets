@@ -54,6 +54,7 @@ import {
 } from "src/lib/builder/grant-spells";
 import {
   applyLevelEffects,
+  formulaIncludes,
   levelEffectsAt,
 } from "src/lib/builder/level-effects";
 import { CatalogSubclass } from "src/lib/builder/types";
@@ -462,7 +463,10 @@ export function applyClassLevel(
     const alreadyKnown = char.features.some((f) => f.title === style?.name);
     if (style && !alreadyKnown) {
       char.features.push(text(style.name, style.summary));
-      if (style.acBonus)
+      if (
+        style.acBonus &&
+        !formulaIncludes(char.acFormula, { equippedArmor: true })
+      )
         char.acFormula = {
           operation: Operation.addition,
           operands: [char.acFormula, style.acBonus],

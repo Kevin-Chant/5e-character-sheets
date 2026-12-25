@@ -1,7 +1,9 @@
 import { uniq } from "lodash";
 import {
+  DamageType,
   OfficialClass,
   Operation,
+  SkillName,
   StatKey,
 } from "src/lib/data/data-definitions";
 import { Character, CustomFormula, Senses, Speeds } from "src/lib/types";
@@ -17,8 +19,10 @@ import { getSubclassByName } from "src/lib/builder/subclasses";
 export const CLASS_LEVEL_EFFECTS: Partial<
   Record<OfficialClass, Record<number, LevelEffects>>
 > = {
-  // Diamond Soul: proficiency in every saving throw.
   [OfficialClass.Monk]: {
+    // Purity of Body
+    10: { immunities: [DamageType.Poison] },
+    // Diamond Soul
     14: {
       savingThrows: [
         StatKey.str,
@@ -30,6 +34,8 @@ export const CLASS_LEVEL_EFFECTS: Partial<
       ],
     },
   },
+  // Slippery Mind
+  [OfficialClass.Rogue]: { 15: { savingThrows: [StatKey.wis] } },
 };
 
 // Whether `formula` already contains `operand` anywhere in its tree. Guards
@@ -42,8 +48,13 @@ export function formulaIncludes(
   if (JSON.stringify(formula) === JSON.stringify(operand)) return true;
   if (typeof formula !== "object" || formula === null) return false;
   if (Array.isArray(formula)) return false;
-  if (!("operands" in formula)) return false;
-  return formula.operands.some((o) => formulaIncludes(o, operand));
+  if ("operands" in formula)
+    return formula.operands.some((o) => formulaIncludes(o, operand));
+  if (!("operand1" in formula)) return false;
+  return (
+    formulaIncludes(formula.operand1, operand) ||
+    ("operand2" in formula && formulaIncludes(formula.operand2, operand))
+  );
 }
 
 // Safe to call repeatedly for the same level: sets stay sets, speeds only
@@ -89,6 +100,16 @@ export function applyLevelEffects(
   for (const [sense, feet] of Object.entries(effects.senses ?? {})) {
     const key = sense as keyof Senses;
     if (feet > (char.senses?.[key] ?? 0)) (char.senses ??= {})[key] = feet;
+  }
+
+  for (const [skill, ability] of Object.entries(effects.skillBonuses ?? {})) {
+    const bonuses = char.proficiencies.skillBonuses;
+    const current = bonuses[skill as SkillName];
+    if (formulaIncludes(current, ability)) continue;
+    bonuses[skill as SkillName] =
+      current === undefined
+        ? ability
+        : { operation: Operation.addition, operands: [current, ability] };
   }
 
   if (effects.initiativeAbility) {

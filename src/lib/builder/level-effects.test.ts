@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DamageType, Operation, StatKey } from "src/lib/data/data-definitions";
+import {
+  DamageType,
+  Operation,
+  PB,
+  SkillName,
+  StatKey,
+} from "src/lib/data/data-definitions";
 import { defaultCharacter } from "src/lib/data/default-data";
 import { Character } from "src/lib/types";
 import {
@@ -110,5 +116,49 @@ describe("levelEffectsAt", () => {
     expect(
       levelEffectsAt("Ranger", "Gloom Stalker", 3)[0]?.initiativeAbility,
     ).toBe(StatKey.wis);
+  });
+});
+
+describe("catalog level effects", () => {
+  const nonmagical = "Nonmagical Bludgeoning, Piercing, and Slashing";
+  it.each([
+    ["Rogue", undefined, 15, { savingThrows: [StatKey.wis] }],
+    ["Monk", undefined, 10, { immunities: [DamageType.Poison] }],
+    ["Druid", "Land", 10, { immunities: [DamageType.Poison] }],
+    ["Cleric", "War", 17, { resistances: [nonmagical] }],
+    ["Paladin", "Oathbreaker", 15, { resistances: [nonmagical] }],
+    ["Paladin", "Watchers", 7, { initiativeAbility: PB }],
+    ["Fighter", "Psi Warrior", 10, { resistances: [DamageType.Psychic] }],
+    ["Sorcerer", "Aberrant Mind", 6, { resistances: [DamageType.Psychic] }],
+    ["Warlock", "Great Old One", 10, { resistances: [DamageType.Psychic] }],
+    ["Warlock", "Celestial", 6, { resistances: [DamageType.Radiant] }],
+    ["Warlock", "Fathomless", 6, { resistances: [DamageType.Cold] }],
+    ["Warlock", "Undead", 10, { resistances: [DamageType.Necrotic] }],
+    ["Wizard", "Necromancy", 10, { resistances: [DamageType.Necrotic] }],
+    ["Wizard", "War Magic", 2, { initiativeAbility: StatKey.int }],
+    ["Wizard", "Chronurgy", 2, { initiativeAbility: StatKey.int }],
+    [
+      "Artificer",
+      "Alchemist",
+      15,
+      { resistances: [DamageType.Acid, DamageType.Poison] },
+    ],
+  ])("%s %s %i", (className, subclass, level, effects) => {
+    expect(levelEffectsAt(className, subclass, level)).toEqual([effects]);
+  });
+
+  it("gives a Samurai the WIS save and WIS to Persuasion, once", () => {
+    const c = char();
+    const [effects] = levelEffectsAt("Fighter", "Samurai", 7);
+    c.proficiencies.skillBonuses = { [SkillName.Persuasion]: 1 };
+    applyLevelEffects(c, effects);
+    applyLevelEffects(c, effects);
+    expect(c.proficiencies.savingThrows.wis).toBe(true);
+    expect(c.proficiencies.skillBonuses).toEqual({
+      [SkillName.Persuasion]: {
+        operation: Operation.addition,
+        operands: [1, StatKey.wis],
+      },
+    });
   });
 });

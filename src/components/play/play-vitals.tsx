@@ -6,6 +6,7 @@ import {
   availableSpellSlots,
   expendedSpellSlots,
   getOptionalInitializer,
+  effectiveSpeeds,
   getPassivePerceptionFormula,
   totalSpellSlots,
 } from "src/lib/rules";
@@ -125,7 +126,7 @@ export default function PlayVitals() {
         </div>
         <div>
           <dt>Speed</dt>
-          <dd>{character.speeds.walk}</dd>
+          <dd>{effectiveSpeeds(character).walk}</dd>
         </div>
         <div>
           <dt>Passive</dt>

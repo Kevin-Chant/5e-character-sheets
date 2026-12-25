@@ -16,6 +16,7 @@ import { RollerProvider, useRoller } from "src/lib/hooks/use-roller";
 import {
   CHECK_OPTIONS,
   checkForValue,
+  checkAbility,
   checkLabel,
   checkModifier,
 } from "src/lib/play/checks";
@@ -225,6 +226,7 @@ function CheckLauncher({ character }: { character: Character }) {
           spec: {
             kind: "check",
             modifier: checkModifier(character, check),
+            ability: checkAbility(check),
             ...(check.kind === "save" ? { save: true } : {}),
           },
         });

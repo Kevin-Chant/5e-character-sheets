@@ -2,6 +2,7 @@ import { FIELD } from "src/lib/data/data-definitions";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
 import { useEditMode } from "src/lib/hooks/use-edit-mode";
 import { useTargetedField } from "src/lib/hooks/use-targeted-field";
+import { effectiveSpeeds } from "src/lib/rules";
 import { Speeds } from "src/lib/types";
 import ComponentWithPopover from "./component-with-popover";
 
@@ -20,7 +21,7 @@ export default function SpeedDisplay() {
   const { editMode } = useEditMode();
   const { pushTargetedField } = useTargetedField();
 
-  const speeds = character.speeds;
+  const speeds = effectiveSpeeds(character);
   const isEditable = editMode;
   const openEditor = isEditable
     ? () => pushTargetedField(FIELD.speeds, undefined)

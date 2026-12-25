@@ -185,11 +185,11 @@ function buildDefaultCharacter(): Character {
       immunities: [],
       vulnerabilities: [],
     },
-    // Plate (18) + Shield +1 (3) = 21, plus Defense fighting style and the
-    // Cloak of Protection (+1 each) = 23; drops if plate/shield are unequipped.
+    // Plate (18) + Shield +1 (3) = 21, plus the Defense fighting style (from
+    // the leaf) and Cloak of Protection = 23; drops if plate/shield come off.
     acFormula: {
       operation: Operation.addition,
-      operands: [{ equippedArmor: true }, 1, 1],
+      operands: [{ equippedArmor: true }, 1],
     },
     speeds: { walk: 30 },
     senses: { darkvision: 60 },

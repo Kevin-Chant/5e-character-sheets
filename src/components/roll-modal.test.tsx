@@ -8,6 +8,7 @@ import {
   DieOperation,
   OfficialClass,
   RestType,
+  SkillName,
   StandardDie,
   StatKey,
 } from "src/lib/data/data-definitions";
@@ -732,6 +733,37 @@ describe("RollModal — cast conditions", () => {
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Roll" }));
     expect(total()).toBe(23);
+  });
+});
+
+describe("RollModal — Indomitable Might", () => {
+  const original = character.features;
+  beforeEach(() => {
+    character.features = [{ title: "Indomitable Might", titleFormulas: [] }];
+  });
+  afterEach(() => {
+    character.features = original;
+  });
+  // A modifier low enough that even a natural 20 lands under the score.
+  const modifier = () => character.stats.str - 30;
+
+  it.each([
+    ["a bare STR check", { ability: StatKey.str }],
+    ["a STR skill", { skill: SkillName.Athletics }],
+  ])("raises %s to the STR score", async (_name, check) => {
+    open({ kind: "check", modifier: modifier(), ...check });
+    await userEvent.click(screen.getByRole("button", { name: "Roll" }));
+    expect(total()).toBe(character.stats.str);
+    expect(screen.getByText(/Raised to .* Indomitable Might/)).toBeVisible();
+  });
+
+  it.each([
+    ["another ability", { ability: StatKey.dex }],
+    ["a saving throw", { ability: StatKey.str, save: true }],
+  ])("leaves %s alone", async (_name, check) => {
+    open({ kind: "check", modifier: modifier(), ...check });
+    await userEvent.click(screen.getByRole("button", { name: "Roll" }));
+    expect(total()).toBeLessThan(character.stats.str);
   });
 });
 

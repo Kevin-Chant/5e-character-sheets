@@ -1,6 +1,7 @@
 import { FIELD } from "src/lib/data/data-definitions";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
 import { charPath, updateAt, clearAt, Cursor } from "src/lib/cursor";
+import { speedBonuses } from "src/lib/rules";
 import { Speeds } from "src/lib/types";
 import { useSave } from "./modals/modal-container";
 import { FaXmark } from "react-icons/fa6";
@@ -79,6 +80,11 @@ export default function EditSpeeds() {
           />
         </span>
       )}
+      {speedBonuses(character).map(({ feature, feet }) => (
+        <p key={feature} className="muted font-small">
+          {feature} adds {feet} ft. on top of this.
+        </p>
+      ))}
       <button className="btn-primary edit-save" onClick={() => saveData()}>
         Save
       </button>

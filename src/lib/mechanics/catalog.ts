@@ -296,6 +296,20 @@ export const FEATURE_MECHANICS: Record<string, FeatureMechanics> = {
     ],
   },
 
+  // Indomitable Might (barbarian 18)
+  "indomitable might": {
+    riders: [
+      {
+        appliesTo: ["check"],
+        rider: {
+          rider: "minimumAbilityScore",
+          ability: StatKey.str,
+          requires: { ability: [StatKey.str] },
+        },
+      },
+    ],
+  },
+
   // Great Weapon Fighting: reroll 1s and 2s on damage dice once. Requires the
   // two-handed tag (`buildAttackFromPreset` only tags versatile weapons' 2H variant).
   "great weapon fighting": {

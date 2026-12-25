@@ -8,7 +8,7 @@ import {
   RACE_MECHANICS,
 } from "./catalog";
 import { ActiveRider, FeatureMechanics, RollKind } from "./types";
-import { RollContext, needsOptIn } from "./conditions";
+import { RollContext, needsOptIn, riderEligibility } from "./conditions";
 
 // Roll-time interpreter: collects riders in play for a roll and applies them.
 // Die-level adjustments (rerolls, minimum dice) hook into roll.ts's per-die
@@ -152,6 +152,23 @@ export function riderMinimumTotal(
         : [],
     ),
   );
+}
+
+// The highest ability-score floor under a check. Only applies when the check's
+// ability is known, since there is no opt-in for it.
+export function abilityScoreFloor(
+  riders: ActiveRider[],
+  character: Character,
+  context: RollContext,
+): { source: string; score: number } | undefined {
+  return riders
+    .flatMap((r) =>
+      r.rider.rider === "minimumAbilityScore" &&
+      riderEligibility(r, context) === "yes"
+        ? [{ source: r.source, score: character.stats[r.rider.ability] }]
+        : [],
+    )
+    .sort((a, b) => b.score - a.score)[0];
 }
 
 // A `bonus` rider with its source, narrowed out of the `RollRider` union.

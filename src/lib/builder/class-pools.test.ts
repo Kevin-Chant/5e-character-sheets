@@ -874,11 +874,17 @@ describe("builder integration", () => {
     const titles = leveled.features.map((f) => f.title);
     expect(titles).toContain("Divine Smite");
     expect(titles).toContain("Defense");
-    // Defense wraps the AC formula with +1.
-    expect(leveled.acFormula).toEqual({
-      operation: "addition",
-      operands: [c.acFormula, 1],
-    });
+    // The `equippedArmor` leaf derives Defense, so nothing is folded in.
+    expect(leveled.acFormula).toEqual(c.acFormula);
+
+    const custom = { ...c, acFormula: 18 };
+    expect(
+      applyLevelUp(custom, {
+        ...defaultLevelUpState(custom),
+        className: OfficialClass.Paladin as string,
+        fightingStyle: "Defense",
+      }).acFormula,
+    ).toEqual({ operation: "addition", operands: [18, 1] });
   });
 
   it("Great Weapon Fighting via level-up activates its damage rider", () => {

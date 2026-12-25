@@ -323,3 +323,59 @@ describe("v14 — notes backfill", () => {
     expect(kept.notes).toEqual([{ title: "Backstory", titleFormulas: [] }]);
   });
 });
+
+describe("v15 — derived Defense and level-effect backfill", () => {
+  const v14 = (overrides: object) =>
+    migrateCharacter({
+      ...structuredClone(defaultCharacter),
+      schemaVersion: 14,
+      ...overrides,
+    });
+  const leaf = { equippedArmor: true };
+  const add = (...operands: unknown[]) => ({ operation: "addition", operands });
+  const defense = [{ title: "Defense", titleFormulas: [] }];
+
+  it("unfolds exactly one Defense +1 from a derived AC formula", () => {
+    const acOf = (acFormula: unknown, features: unknown = defense) =>
+      v14({ acFormula, features }).acFormula;
+    expect(acOf(add(leaf, 1))).toEqual(leaf);
+    expect(acOf(add(leaf, 1, 1))).toEqual(add(leaf, 1));
+    expect(acOf(add(add(leaf, 1), 2))).toEqual(add(leaf, 2));
+    expect(acOf(leaf)).toEqual(leaf);
+    // Hand-written totals and sheets without the style are left alone.
+    expect(acOf(add(18, 1))).toEqual(add(18, 1));
+    expect(acOf(add(leaf, 1), [])).toEqual(add(leaf, 1));
+  });
+
+  it("applies effects for levels already passed, but not later ones", () => {
+    const wizard = (level: number) =>
+      v14({
+        class: [{ id: "w", name: "Wizard", level, subclass: "Necromancy" }],
+        damageModifiers: {
+          resistances: [],
+          immunities: [],
+          vulnerabilities: [],
+        },
+      }).damageModifiers.resistances;
+    expect(wizard(9)).toEqual([]);
+    expect(wizard(10)).toEqual(["Necrotic"]);
+  });
+
+  it("doesn't double an initiative bonus already on the sheet", () => {
+    const initiativeFormula = add("dex", "int");
+    const migrated = v14({
+      class: [{ id: "w", name: "Wizard", level: 2, subclass: "War Magic" }],
+      initiativeFormula,
+    });
+    expect(migrated.initiativeFormula).toEqual(initiativeFormula);
+  });
+
+  it("runs once, so a grant removed by hand stays removed", () => {
+    const rogue = {
+      ...structuredClone(defaultCharacter),
+      class: [{ id: "r", name: "Rogue", level: 15 }],
+    };
+    rogue.proficiencies.savingThrows = {};
+    expect(migrateCharacter(rogue).proficiencies.savingThrows).toEqual({});
+  });
+});

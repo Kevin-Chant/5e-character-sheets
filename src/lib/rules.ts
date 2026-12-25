@@ -13,6 +13,7 @@ import {
   isNonStandardDie,
   isOfficialClass,
   isStandardDie,
+  Speeds,
 } from "src/lib/types";
 import {
   CoinType,
@@ -221,6 +222,7 @@ export function getPassivePerceptionFormula(
     });
   }
   if (bonus !== undefined) operands.push(bonus);
+  if (featureTitleSet(character).has("observant")) operands.push(5);
   return { operation: Operation.addition, operands };
 }
 
@@ -261,6 +263,13 @@ export function totalEquipmentWeightLb(equipment: EquipmentItem[]): number {
 
 // 5e carrying capacity is STR × 15 lb; the optional variant encumbrance
 // thresholds are STR × 5 (encumbered) and STR × 10 (heavily encumbered).
+// Applied to the Strength score, so it scales all three.
+export function carryingStrength(character: Character): number {
+  const titles = featureTitleSet(character);
+  const countsAsLarger =
+    titles.has("powerful build") || titles.has("equine build");
+  return character.stats[StatKey.str] * (countsAsLarger ? 2 : 1);
+}
 export function carryingCapacityLb(strScore: number): number {
   return strScore * 15;
 }
@@ -361,10 +370,110 @@ const UNARMORED_AC: UnarmoredAC[] = [
   { feature: "Natural Armor", race: "Tortle", base: 17, stats: [] },
 ];
 
-// Flat AC a feature adds whether or not armor is worn.
-const FEATURE_AC_BONUS: Record<string, number> = {
-  "integrated protection": 1,
-};
+// What is worn and held, for features conditional on it.
+interface WornGear {
+  armor: boolean;
+  heavyArmor: boolean;
+  shield: boolean;
+  meleeWeapons: number;
+}
+
+function wornGear(character: Character): WornGear {
+  const equipped = character.equipment.filter((i) => i.equipped);
+  return {
+    armor: equipped.some((i) => i.armor),
+    heavyArmor: equipped.some((i) => i.armor?.category === "heavy"),
+    shield: equipped.some((i) => i.shield),
+    meleeWeapons: sum(
+      equipped
+        .filter((i) => {
+          const tags = i.weapon?.attack.tags ?? [];
+          return tags.includes("melee") && !tags.includes("two-handed");
+        })
+        .map((i) => i.quantity ?? 1),
+    ),
+  };
+}
+
+const featureTitleSet = (character: Character): Set<string> =>
+  new Set((character.features ?? []).map((f) => f.title.trim().toLowerCase()));
+
+// Flat AC added on top of worn armor or the unarmored base.
+const FEATURE_AC_BONUS: {
+  feature: string;
+  bonus: number;
+  when?: (gear: WornGear) => boolean;
+}[] = [
+  { feature: "integrated protection", bonus: 1 },
+  { feature: "defense", bonus: 1, when: (g) => g.armor },
+  { feature: "soul of the forge", bonus: 1, when: (g) => g.heavyArmor },
+  {
+    feature: "dual wielder",
+    bonus: 1,
+    when: (g) => g.meleeWeapons >= 2 && !g.shield,
+  },
+];
+
+const UNARMORED_MOVEMENT: [level: number, feet: number][] = [
+  [18, 30],
+  [14, 25],
+  [10, 20],
+  [6, 15],
+  [2, 10],
+];
+
+const FEATURE_SPEED_BONUS: {
+  feature: string;
+  // Absent when the feature raises "your speed" rather than named modes.
+  modes?: (keyof Speeds)[];
+  feet: (character: Character) => number;
+  when?: (gear: WornGear) => boolean;
+}[] = [
+  {
+    feature: "Unarmored Movement",
+    feet: (character) => {
+      const level =
+        character.class.find((k) => k.name === OfficialClass.Monk)?.level ?? 0;
+      return UNARMORED_MOVEMENT.find(([min]) => level >= min)?.[1] ?? 0;
+    },
+    when: (g) => !g.armor && !g.shield,
+  },
+  { feature: "Fast Movement", feet: () => 10, when: (g) => !g.heavyArmor },
+  { feature: "Aura of Alacrity", modes: ["walk"], feet: () => 10 },
+  {
+    feature: "Superior Mobility",
+    modes: ["walk", "climb", "swim"],
+    feet: () => 10,
+  },
+];
+
+// The feature speed bonuses in effect, given what is worn. `Character.speeds`
+// stores the speeds without them.
+export function speedBonuses(
+  character: Character,
+): { feature: string; modes?: (keyof Speeds)[]; feet: number }[] {
+  const titles = featureTitleSet(character);
+  const gear = wornGear(character);
+  return FEATURE_SPEED_BONUS.filter(
+    (b) => titles.has(b.feature.toLowerCase()) && (b.when?.(gear) ?? true),
+  )
+    .map(({ feature, modes, feet }) => ({
+      feature,
+      modes,
+      feet: feet(character),
+    }))
+    .filter((b) => b.feet > 0);
+}
+
+export function effectiveSpeeds(character: Character): Speeds {
+  const out = { ...character.speeds };
+  for (const { modes, feet } of speedBonuses(character))
+    for (const mode of modes ?? (Object.keys(out) as (keyof Speeds)[])) {
+      const base = out[mode];
+      if (base !== undefined) out[mode] = base + feet;
+    }
+  return out;
+}
 
 // Best AC with no body armor on, shields included.
 function unarmoredAC(
@@ -401,21 +510,28 @@ function unarmoredAC(
 export function equippedArmorAC(character: Character): number {
   const equipped = character.equipment.filter((i) => i.equipped);
   const dexMod = modifier(character.stats[StatKey.dex]);
-  const featureTitles = new Set(
-    (character.features ?? []).map((f) => f.title.trim().toLowerCase()),
-  );
+  const featureTitles = featureTitleSet(character);
+  const gear = wornGear(character);
   const mediumArmorMaster = featureTitles.has("medium armor master");
   const armorValues = equipped
     .filter((i) => i.armor)
     .map(
       (i) => i.armor!.base + armorDexBonus(i.armor!, dexMod, mediumArmorMaster),
     );
-  const shields = equipped.filter((i) => i.shield);
-  const shieldBonus = sum(shields.map((i) => i.shield!.bonus));
+  const shieldBonus = sum(
+    equipped.filter((i) => i.shield).map((i) => i.shield!.bonus),
+  );
   const ac = armorValues.length
     ? Math.max(...armorValues) + shieldBonus
-    : unarmoredAC(character, featureTitles, shieldBonus, shields.length > 0);
-  return ac + sum([...featureTitles].map((t) => FEATURE_AC_BONUS[t] ?? 0));
+    : unarmoredAC(character, featureTitles, shieldBonus, gear.shield);
+  return (
+    ac +
+    sum(
+      FEATURE_AC_BONUS.filter(
+        (b) => featureTitles.has(b.feature) && (b.when?.(gear) ?? true),
+      ).map((b) => b.bonus),
+    )
+  );
 }
 
 // Features adding hit points for every level, which the class tables can't

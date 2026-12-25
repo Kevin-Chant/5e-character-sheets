@@ -1,5 +1,9 @@
 import { defaultCharacter } from "src/lib/data/default-data";
 import { randomUUID } from "src/lib/browser";
+import {
+  applyLevelEffects,
+  levelEffectsAt,
+} from "src/lib/builder/level-effects";
 import { WEAPON_PRESETS, weaponTags } from "src/lib/data/weapon-presets";
 import { CURRENT_SCHEMA_VERSION } from "./version";
 
@@ -8,6 +12,49 @@ const PRESETS_BY_NAME = new Map(
   WEAPON_PRESETS.flatMap((g) => g.options).map((w) => [w.name, w] as const),
 );
 const presetByName = (name: string) => PRESETS_BY_NAME.get(name);
+
+// v15 helper: drop one literal +1 from an addition, or undefined if it has none.
+function withoutPlusOne(node: any): any {
+  if (node?.operation !== "addition" || !Array.isArray(node.operands))
+    return undefined;
+  const at = node.operands.lastIndexOf(1);
+  if (at >= 0) {
+    const operands = node.operands.filter((_: any, i: number) => i !== at);
+    return operands.length === 1 ? operands[0] : { ...node, operands };
+  }
+  for (const [i, operand] of node.operands.entries()) {
+    const inner = withoutPlusOne(operand);
+    if (inner !== undefined)
+      return {
+        ...node,
+        operands: node.operands.map((o: any, j: number) =>
+          j === i ? inner : o,
+        ),
+      };
+  }
+  return undefined;
+}
+
+// v15: the level effects added to the catalog in that version.
+const V15_LEVEL_EFFECTS: [string, string | undefined, number][] = [
+  ["Monk", undefined, 10],
+  ["Rogue", undefined, 15],
+  ["Artificer", "Alchemist", 15],
+  ["Cleric", "War", 17],
+  ["Druid", "Land", 10],
+  ["Fighter", "Psi Warrior", 10],
+  ["Fighter", "Samurai", 7],
+  ["Paladin", "Oathbreaker", 15],
+  ["Paladin", "Watchers", 7],
+  ["Sorcerer", "Aberrant Mind", 6],
+  ["Warlock", "Celestial", 6],
+  ["Warlock", "Fathomless", 6],
+  ["Warlock", "Great Old One", 10],
+  ["Warlock", "Undead", 10],
+  ["Wizard", "Chronurgy", 2],
+  ["Wizard", "Necromancy", 10],
+  ["Wizard", "War Magic", 2],
+];
 
 // A migration upgrades a character object from version `to - 1` to `to`.
 // PURE and APPEND-ONLY: never edit a shipped migration, only add the next one.
@@ -463,6 +510,46 @@ const migrations: Migration[] = [
       notes: Array.isArray(character?.notes) ? character.notes : [],
       schemaVersion: 14,
     }),
+  },
+  {
+    to: 15,
+    // Defense moves out of the stored AC formula (`equippedArmorAC` derives
+    // it), and level effects added to the catalog after a character passed
+    // their level are applied once.
+    migrate: (character: any) => {
+      if (!character || typeof character !== "object") return character;
+      const filled = structuredClone(character);
+      const hasDefense =
+        Array.isArray(filled.features) &&
+        filled.features.some(
+          (f: any) =>
+            typeof f?.title === "string" &&
+            f.title.trim().toLowerCase() === "defense",
+        );
+      if (
+        hasDefense &&
+        JSON.stringify(filled.acFormula ?? null).includes(
+          '"equippedArmor":true',
+        )
+      )
+        filled.acFormula = withoutPlusOne(filled.acFormula) ?? filled.acFormula;
+      if (
+        Array.isArray(filled.class) &&
+        filled.proficiencies?.savingThrows &&
+        filled.proficiencies?.skillBonuses
+      )
+        for (const klass of filled.class)
+          for (const [className, subclass, level] of V15_LEVEL_EFFECTS)
+            if (
+              klass?.name === className &&
+              klass.level >= level &&
+              (!subclass || klass.subclass === subclass)
+            )
+              for (const effects of levelEffectsAt(className, subclass, level))
+                applyLevelEffects(filled, effects);
+      filled.schemaVersion = 15;
+      return filled;
+    },
   },
 ];
 

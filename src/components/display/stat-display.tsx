@@ -49,6 +49,7 @@ export default function StatDisplay(props: {
         <RollButton
           label={`${props.name} Check`}
           check={modifier(props.value)}
+          ability={props.statKey}
         />
       </div>
     </div>

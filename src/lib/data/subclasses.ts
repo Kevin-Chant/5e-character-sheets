@@ -1,5 +1,6 @@
 import {
   DamageType,
+  PB,
   REAL_SKILLS,
   SkillName,
   StatKey,
@@ -288,6 +289,12 @@ export const SUBCLASSES: CatalogSubclass[] = [
           },
         ],
       },
+      // Avatar of Battle
+      levelEffects: {
+        17: {
+          resistances: ["Nonmagical Bludgeoning, Piercing, and Slashing"],
+        },
+      },
     },
     {
       name: "Death",
@@ -437,6 +444,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
           },
         ],
       },
+      // Nature's Ward
+      levelEffects: {
+        10: { immunities: [DamageType.Poison] },
+      },
     },
   ]),
   ...forClass("druid", [
@@ -538,6 +549,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
       name: "Psi Warrior",
       summary:
         "A soldier channeling psionic energy to shield, shove, and strike.",
+      // Guarded Mind
+      levelEffects: {
+        10: { resistances: [DamageType.Psychic] },
+      },
     },
     {
       name: "Rune Knight",
@@ -562,6 +577,13 @@ export const SUBCLASSES: CatalogSubclass[] = [
               "Gain proficiency in History, Insight, Performance, or Persuasion — or learn a language.",
           },
         ],
+      },
+      // Elegant Courtier
+      levelEffects: {
+        7: {
+          savingThrows: [StatKey.wis],
+          skillBonuses: { [SkillName.Persuasion]: StatKey.wis },
+        },
       },
     },
   ]),
@@ -699,11 +721,21 @@ export const SUBCLASSES: CatalogSubclass[] = [
       name: "Watchers",
       summary:
         "A sentinel's oath: stand ready against incursions from beyond the material world.",
+      // Aura of the Sentinel
+      levelEffects: {
+        7: { initiativeAbility: PB },
+      },
     },
     {
       name: "Oathbreaker",
       summary:
         "A broken vow: power drawn from betrayal, wielded in service of tyranny and undeath.",
+      // Supernatural Resistance
+      levelEffects: {
+        15: {
+          resistances: ["Nonmagical Bludgeoning, Piercing, and Slashing"],
+        },
+      },
     },
   ]),
   // ------------------------------------------------------------------ Ranger
@@ -975,6 +1007,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
           },
         ],
       },
+      // Psychic Defenses
+      levelEffects: {
+        6: { resistances: [DamageType.Psychic] },
+      },
     },
     {
       name: "Clockwork Soul",
@@ -1033,6 +1069,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
         ],
         spellIndices: ["light", "sacred-flame"],
       },
+      // Radiant Soul
+      levelEffects: {
+        6: { resistances: [DamageType.Radiant] },
+      },
     },
     {
       name: "Fathomless",
@@ -1053,7 +1093,11 @@ export const SUBCLASSES: CatalogSubclass[] = [
         ],
       },
       // Gift of the Sea's swimming speed.
-      levelEffects: { 1: { speeds: { swim: 40 } } },
+      levelEffects: {
+        1: { speeds: { swim: 40 } },
+        // Oceanic Soul
+        6: { resistances: [DamageType.Cold] },
+      },
     },
     {
       name: "Fiend",
@@ -1095,6 +1139,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
           },
         ],
       },
+      // Thought Shield
+      levelEffects: {
+        10: { resistances: [DamageType.Psychic] },
+      },
     },
     {
       name: "Hexblade",
@@ -1131,6 +1179,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
               "As a bonus action you transform for a minute, gaining temporary hit points, immunity to fright, and the ability to frighten a creature you hit once each turn. Uses equal to your proficiency bonus per long rest.",
           },
         ],
+      },
+      // Necrotic Husk
+      levelEffects: {
+        10: { resistances: [DamageType.Necrotic] },
       },
     },
     {
@@ -1193,6 +1245,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
       name: "Chronurgy",
       summary:
         "A time-mage who nudges rolls and freezes moments to bend fate into shape.",
+      // Temporal Awareness
+      levelEffects: {
+        2: { initiativeAbility: StatKey.int },
+      },
     },
     {
       name: "Conjuration",
@@ -1227,6 +1283,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
         "A death-caster who drains life from the slain and commands the risen.",
       // Undead Thralls adds Animate Dead to the spellbook at 6th.
       grants: { spellIndicesByLevel: { 6: ["animate-dead"] } },
+      // Inured to Undeath
+      levelEffects: {
+        10: { resistances: [DamageType.Necrotic] },
+      },
     },
     {
       name: "Order of Scribes",
@@ -1244,6 +1304,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
       name: "War Magic",
       summary:
         "A battle-caster who turns spellcraft into a duelist's parries and ripostes.",
+      // Tactical Wit
+      levelEffects: {
+        2: { initiativeAbility: StatKey.int },
+      },
     },
   ]),
   // --------------------------------------------------------------- Artificer
@@ -1253,6 +1317,10 @@ export const SUBCLASSES: CatalogSubclass[] = [
       name: "Alchemist",
       summary: "Brew experimental elixirs that heal, harm, and enhance.",
       grants: { proficiencies: { tools: ["Alchemist's Supplies"] } },
+      // Chemical Mastery
+      levelEffects: {
+        15: { resistances: [DamageType.Acid, DamageType.Poison] },
+      },
     },
     {
       name: "Armorer",

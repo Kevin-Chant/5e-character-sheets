@@ -45,6 +45,7 @@ import {
   advantageNotes,
   applyTotalRiders,
   critThreshold,
+  abilityScoreFloor,
   flatBonusRiders,
   hitDieHealing,
   riderFlatBonus,
@@ -154,7 +155,7 @@ function RollBody({
       return {
         skill: spec.skill,
         proficient: spec.proficient,
-        ...(spec.skill ? { ability: SKILL_SOURCE_STATS[spec.skill] } : {}),
+        ability: spec.skill ? SKILL_SOURCE_STATS[spec.skill] : spec.ability,
       };
     return NO_CONTEXT;
   }, [spec]);
@@ -835,6 +836,7 @@ function CheckControls({
   const [result, setResult] = useState<
     | (ReturnType<typeof rollD20Check> & {
         bonus?: { source: string; die: StandardDie; rolled: number[] }[];
+        raisedBy?: string;
       })
     | null
   >(null);
@@ -891,6 +893,11 @@ function CheckControls({
   );
   const effectiveModifier = modifier + activeBonus;
   const threshold = critThreshold(riders);
+  const floor = abilityScoreFloor(riders, character, context);
+  const withFloor = (total: number) =>
+    floor && total < floor.score
+      ? { total: floor.score, raisedBy: floor.source }
+      : { total };
   const roll = (mode: CheckMode) => {
     const rolled = rollD20Check(
       effectiveModifier,
@@ -900,8 +907,8 @@ function CheckControls({
       isAttack && explodingCriticals && onCrit ? threshold : undefined,
     );
     const bonus = rollBonusDice();
-    const total = rolled.total + bonusSum(bonus);
-    setResult({ ...rolled, total, bonus });
+    const { total, raisedBy } = withFloor(rolled.total + bonusSum(bonus));
+    setResult({ ...rolled, total, bonus, raisedBy });
     onCrit?.(rolled.kept >= threshold, rolled.explosions ?? 0);
     onRolled?.({
       total,
@@ -971,13 +978,16 @@ function CheckControls({
           max={20}
           onCommit={(face) => {
             const bonus = rollBonusDice();
-            const total = face + effectiveModifier + bonusSum(bonus);
+            const { total, raisedBy } = withFloor(
+              face + effectiveModifier + bonusSum(bonus),
+            );
             setResult({
               dice: [face],
               kept: face,
               modifier: effectiveModifier,
               total,
               bonus,
+              raisedBy,
             });
             onCrit?.(face >= threshold, 0);
             onRolled?.({
@@ -1063,6 +1073,11 @@ function CheckControls({
                   {b.rolled.join(", ")})
                 </span>
               ))}
+              {result.raisedBy && (
+                <span className="roll-part muted">
+                  Raised to {result.total} — {result.raisedBy}
+                </span>
+              )}
               {result.explosionDice && (
                 <span className="roll-part muted">
                   Exploding: {result.explosionDice.join(", ")}
