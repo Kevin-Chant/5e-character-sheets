@@ -59,9 +59,6 @@ export const PlaySessionEvent = {
   // DM's rest call, broadcast. Carries only kind + whether it spans dawn;
   // the rest itself runs on each player's own sheet.
   REST_CALL: BASE_APPNAME + ".encounter.restcall",
-  // Healing amount, sent by the DM after approving a heal report; recipient
-  // applies it to their own sheet.
-  HEAL: BASE_APPNAME + ".encounter.heal",
   // Condition offer, sent by the caster directly, seeking consent from the
   // target. Sheet-less rows are applied by the DM from the exchange card
   // instead.
@@ -99,16 +96,6 @@ export interface RestCall {
   callId: string;
   kind: RestKind;
   spansDawn?: boolean;
-}
-
-// Approved healing on its way to the recipient, who applies or ignores it.
-export interface HealingOffer {
-  offerId: string;
-  // Each client checks whether this row is its own open character.
-  targetId: string;
-  amount: number;
-  fromName: string;
-  label?: string;
 }
 
 // Consent prompt for a condition landing on its target, e.g. "Ellora cast
@@ -270,7 +257,6 @@ export type SessionMessage =
   | { kind: "rollVerdict"; clientId: string; verdict: RollVerdict }
   | { kind: "rollCall"; clientId: string; call: RollCall }
   | { kind: "restCall"; clientId: string; call: RestCall }
-  | { kind: "healingOffer"; clientId: string; offer: HealingOffer }
   | { kind: "conditionOffer"; clientId: string; offer: ConditionOffer }
   | {
       kind: "assignSheet";
@@ -302,7 +288,6 @@ export const TOPIC_FOR: Record<SessionMessage["kind"], string> = {
   rollVerdict: PlaySessionEvent.VERDICT,
   rollCall: PlaySessionEvent.ROLL_CALL,
   restCall: PlaySessionEvent.REST_CALL,
-  healingOffer: PlaySessionEvent.HEAL,
   conditionOffer: PlaySessionEvent.CONDITION,
   assignSheet: PlaySessionEvent.ASSIGN,
   claimSheet: PlaySessionEvent.CLAIM_SHEET,

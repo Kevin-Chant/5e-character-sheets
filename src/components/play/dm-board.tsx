@@ -88,14 +88,8 @@ export default function DmBoard() {
     setCombatantSide,
     sharing,
   } = useEncounter();
-  const {
-    reports,
-    dismissExchange,
-    clearReports,
-    ruleOnAttack,
-    verdicts,
-    offerHealing,
-  } = useTableTalk();
+  const { reports, dismissExchange, clearReports, ruleOnAttack, verdicts } =
+    useTableTalk();
 
   const [tableSettingsOpen, setTableSettingsOpen] = useState(false);
   const [gameFolder, setGameFolder] = useState<string | undefined>();
@@ -185,7 +179,6 @@ export default function DmBoard() {
                 )
               }
               onApply={applyVitals}
-              onOfferHealing={offerHealing}
               onDone={() => dismissExchange(exchange.exchangeId)}
             />
           ))}
@@ -415,7 +408,6 @@ function ExchangeCard({
   verdict,
   onRule,
   onApply,
-  onOfferHealing,
   onDone,
 }: {
   exchange: Exchange;
@@ -426,12 +418,6 @@ function ExchangeCard({
     participant: Participant,
     vitals: ParticipantVitals,
     damageDealt: number,
-  ) => void;
-  onOfferHealing: (
-    targetId: string,
-    amount: number,
-    fromName: string,
-    label?: string,
   ) => void;
   onDone: () => void;
 }) {
@@ -477,11 +463,9 @@ function ExchangeCard({
           key={stage.stage}
           stage={stage}
           targets={targets}
-          fromName={exchange.fromName}
           verdict={verdict}
           onRule={onRule}
           onApply={onApply}
-          onOfferHealing={onOfferHealing}
           onResolved={onDone}
         />
       ))}
@@ -492,28 +476,19 @@ function ExchangeCard({
 function StageRow({
   stage,
   targets,
-  fromName,
   verdict,
   onRule,
   onApply,
-  onOfferHealing,
   onResolved,
 }: {
   stage: ExchangeStage;
   targets: Participant[];
-  fromName: string;
   verdict?: RollVerdict["outcome"];
   onRule: (outcome: RollVerdict["outcome"]) => void;
   onApply: (
     participant: Participant,
     vitals: ParticipantVitals,
     damageDealt: number,
-  ) => void;
-  onOfferHealing: (
-    targetId: string,
-    amount: number,
-    fromName: string,
-    label?: string,
   ) => void;
   onResolved: () => void;
 }) {
@@ -570,10 +545,8 @@ function StageRow({
               roll={roll}
               target={t}
               named={targets.length > 1}
-              fromName={fromName}
               healing={heals}
               onApply={onApply}
-              onOfferHealing={onOfferHealing}
               onResolved={onResolved}
             />
           ))}
@@ -785,34 +758,25 @@ function ToHitRuling({
   );
 }
 
-// Editable amount plus one apply button. Damage drains temp HP first; healing
-// on a character-backed row becomes an offer its owner applies themselves.
+// Editable amount plus one apply button. Either way it lands on the row, and
+// from there on the sheet of whoever is playing it.
 function ApplyAmount({
   roll,
   target,
   named,
-  fromName,
   healing,
   onApply,
-  onOfferHealing,
   onResolved,
 }: {
   roll: RollReport;
   target: Participant;
   // Print the target's name only when the stage has several apply rows.
   named?: boolean;
-  fromName: string;
   healing: boolean;
   onApply: (
     participant: Participant,
     vitals: ParticipantVitals,
     damageDealt: number,
-  ) => void;
-  onOfferHealing: (
-    targetId: string,
-    amount: number,
-    fromName: string,
-    label?: string,
   ) => void;
   // Resolves the whole act (not just this line), removing the card from the queue.
   onResolved: () => void;
@@ -826,7 +790,6 @@ function ApplyAmount({
   }, [roll.reportId]);
 
   const parsed = Number(amount);
-  const offersInstead = healing && !!target.characterUuid;
   const vitals = target.vitals!;
 
   return (
@@ -844,20 +807,10 @@ function ApplyAmount({
         type="button"
         className="btn-primary"
         disabled={!(parsed > 0) || applied}
-        title={
-          offersInstead
-            ? "Send it on — the player applies it to their own sheet"
-            : undefined
-        }
         onClick={() => {
           if (!(parsed > 0)) return;
-          if (healing) {
-            if (offersInstead)
-              onOfferHealing(target.id, parsed, fromName, roll.label);
-            else onApply(target, applyHealing(vitals, parsed), 0);
-          } else {
-            onApply(target, applyDamage(vitals, parsed), Math.floor(parsed));
-          }
+          if (healing) onApply(target, applyHealing(vitals, parsed), 0);
+          else onApply(target, applyDamage(vitals, parsed), Math.floor(parsed));
           // With multiple targets, keep the card until every row is applied.
           if (named) setApplied(true);
           else onResolved();
@@ -865,7 +818,7 @@ function ApplyAmount({
       >
         {applied
           ? "Applied"
-          : `${offersInstead ? "Approve" : "Apply"}${parsed > 0 && parsed !== roll.total ? ` ${parsed}` : ""}`}
+          : `Apply${parsed > 0 && parsed !== roll.total ? ` ${parsed}` : ""}`}
       </button>
     </span>
   );

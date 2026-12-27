@@ -564,7 +564,11 @@ export function applyHealing(
   const healing = Math.max(0, Math.floor(amount));
   return {
     ...vitals,
-    currHp: Math.min(vitals.maxHp, vitals.currHp + healing),
+    // A max of 0 means none is recorded.
+    currHp:
+      vitals.maxHp > 0
+        ? Math.min(vitals.maxHp, vitals.currHp + healing)
+        : vitals.currHp + healing,
   };
 }
 

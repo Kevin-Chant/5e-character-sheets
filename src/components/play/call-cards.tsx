@@ -13,7 +13,7 @@ import { getPB, modifier } from "src/lib/rules";
 import { initiativeModifierFor } from "src/lib/play/initiative";
 import { conditionSummary } from "src/lib/play/condition-mechanics";
 import { checkAbility, checkLabel, checkModifier } from "src/lib/play/checks";
-import { HealingOffer, rollCallExchange } from "src/lib/play/session";
+import { rollCallExchange } from "src/lib/play/session";
 import { rollD20Check } from "src/lib/roll";
 import { randomUUID } from "src/lib/browser";
 import { Character } from "src/lib/types";
@@ -21,10 +21,10 @@ import { Character } from "src/lib/types";
 // Everything the table says to this player, as one stack of cards with one
 // anatomy: eyebrow (who's speaking), the ask, the answer, and a receipt where
 // the exchange has an afterlife. Tone = the app's semantic hues (accent: the
-// DM, arcane: magic, crimson: your own peril, green: healing). Every card is
+// DM, arcane: magic, crimson: your own peril). Every card is
 // advisory; every apply is the recipient's own write.
 
-type CallTone = "ask" | "magic" | "life" | "gift";
+type CallTone = "ask" | "magic" | "life";
 
 function CallCard({
   tone,
@@ -150,7 +150,6 @@ export default function CallStack() {
       )}
       <RollCallCard />
       <RestCallCard />
-      <IncomingHealingCards />
       <IncomingConditionCards />
       {/* Declining just closes this; the offer stays open on the DM's board. */}
       {pendingAssignment && (
@@ -458,60 +457,6 @@ function RestCallCard() {
       <span>
         Calls a <strong>{label}</strong>
         {restCall.spansDawn && <> — it spans dawn</>}.
-      </span>
-    </CallCard>
-  );
-}
-
-function IncomingHealingCards() {
-  const { incomingHealing } = useTableTalk();
-  return (
-    <>
-      {incomingHealing.map((offer) => (
-        <IncomingHealingCard key={offer.offerId} offer={offer} />
-      ))}
-    </>
-  );
-}
-
-// DM-approved healing offer; applying it is the recipient's own write, so one
-// for a sheet that isn't open asks for the swap first.
-function IncomingHealingCard({ offer }: { offer: HealingOffer }) {
-  const { applyIncomingHealing, declineIncomingHealing } = useTableTalk();
-  const { encounter, self } = useEncounter();
-  const target = encounter.participants.find((p) => p.id === offer.targetId);
-  const others = useOthers(target?.characterUuid ? [target.characterUuid] : []);
-  const mine = offer.targetId === self?.id;
-  return (
-    <CallCard
-      tone="gift"
-      eyebrow={`From ${offer.fromName}`}
-      actions={
-        <>
-          {mine ? (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => applyIncomingHealing(offer.offerId)}
-            >
-              Apply +{offer.amount}
-            </button>
-          ) : (
-            <SwapButtons to={others} />
-          )}
-          <button
-            type="button"
-            onClick={() => declineIncomingHealing(offer.offerId)}
-          >
-            Ignore
-          </button>
-        </>
-      }
-    >
-      <span>
-        <strong>{offer.amount} healing</strong>
-        {!mine && target ? <> for {target.name}</> : null}
-        {offer.label ? <> — {offer.label}</> : null}.
       </span>
     </CallCard>
   );

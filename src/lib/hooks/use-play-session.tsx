@@ -2,7 +2,6 @@ import { useCallback, useRef } from "react";
 import { Encounter } from "src/lib/play/encounter";
 import {
   ConditionOffer,
-  HealingOffer,
   isEncounter,
   isValidSessionCode,
   newSessionCode,
@@ -49,7 +48,6 @@ interface PlaySessionOptions {
   onRollVerdict: (verdict: RollVerdict, fromClientId: string) => void;
   onRollCall: (call: RollCall, fromClientId: string) => void;
   onRestCall: (call: RestCall, fromClientId: string) => void;
-  onHealingOffer: (offer: HealingOffer, fromClientId: string) => void;
   onConditionOffer: (offer: ConditionOffer, fromClientId: string) => void;
   onClaimSheet: (participantId: string, fromClientId: string) => void;
   onSheet: (participantId: string, character: unknown) => void;
@@ -101,8 +99,6 @@ export function usePlaySession(options: PlaySessionOptions) {
           return on.onRollCall(message.call, message.clientId);
         case "restCall":
           return on.onRestCall(message.call, message.clientId);
-        case "healingOffer":
-          return on.onHealingOffer(message.offer, message.clientId);
         case "conditionOffer":
           return on.onConditionOffer(message.offer, message.clientId);
         case "claimSheet":
@@ -223,11 +219,6 @@ export function usePlaySession(options: PlaySessionOptions) {
     ),
     sendRestCall: useCallback(
       (call: RestCall) => publish({ kind: "restCall", clientId, call }),
-      [publish, clientId],
-    ),
-    sendHealingOffer: useCallback(
-      (offer: HealingOffer) =>
-        publish({ kind: "healingOffer", clientId, offer }),
       [publish, clientId],
     ),
     sendConditionOffer: useCallback(

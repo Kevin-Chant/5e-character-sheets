@@ -1,15 +1,10 @@
 import React, { useCallback, useContext, useMemo, useState } from "react";
 import { randomUUID } from "src/lib/browser";
-import { FIELD } from "src/lib/data/data-definitions";
-import { calculateCustomFormula } from "src/lib/formula";
-import { getOptionalInitializer } from "src/lib/rules";
-import { charPath, updateAt } from "src/lib/cursor";
 import { Encounter } from "src/lib/play/encounter";
 import { RollCallCheck } from "src/lib/play/checks";
 import {
   ConditionOffer,
   conditionOffersFor,
-  HealingOffer,
   RestCall,
   RollCall,
   rollCallReaches,
@@ -22,8 +17,6 @@ import {
   withoutExchange,
   withReport,
 } from "src/lib/play/reports";
-import { Action } from "src/lib/hooks/reducers/actions";
-import { Character } from "src/lib/types";
 
 // What the table says to each other (rolls, calls, rulings, offers), as
 // opposed to what it agrees on (the encounter, a merged/versioned document).
@@ -89,19 +82,6 @@ export interface TableTalkData {
   // what it already answered.
   sentChecks: Record<string, { total: number; attempt: number }>;
 
-  // --- Healing ---
-  offerHealing: (
-    targetId: string,
-    amount: number,
-    fromName: string,
-    label?: string,
-  ) => void;
-  // For any of our characters; only the open one's can be applied, since it's
-  // a write to the sheet.
-  incomingHealing: HealingOffer[];
-  applyIncomingHealing: (offerId: string) => void;
-  declineIncomingHealing: (offerId: string) => void;
-
   // --- Conditions ---
   // A small queue, not latest-wins — Bless and Shield of Faith landing the
   // same round is ordinary. Applying writes onto the player's own
@@ -129,10 +109,6 @@ export const NO_TABLE_TALK: TableTalkData = {
   callForRest: NOOP,
   settleRestCall: NOOP,
   sentChecks: {},
-  offerHealing: NOOP,
-  incomingHealing: [],
-  applyIncomingHealing: NOOP,
-  declineIncomingHealing: NOOP,
   incomingConditions: [],
   applyIncomingCondition: NOOP,
   declineIncomingCondition: NOOP,
@@ -148,7 +124,6 @@ export interface TableTalkSenders {
   sendRollVerdict: (verdict: RollVerdict) => void;
   sendRollCall: (call: RollCall) => void;
   sendRestCall: (call: RestCall) => void;
-  sendHealingOffer: (offer: HealingOffer) => void;
   sendConditionOffer: (offer: ConditionOffer) => void;
 }
 
@@ -158,10 +133,6 @@ interface TableTalkInput {
   connected: boolean;
   // Read for the DM seat and to resolve a target id into a name.
   encounter: Encounter;
-  // For the one write this layer makes: applying offered healing to our
-  // own character.
-  character?: Character;
-  dispatch: (action: Action) => void;
   selfParticipantId?: string;
   // Every character this client answers for, the open one included.
   ownUuids: string[];
@@ -181,7 +152,6 @@ export interface TableTalk {
   onRollVerdict: (verdict: RollVerdict) => void;
   onRollCall: (call: RollCall) => void;
   onRestCall: (call: RestCall) => void;
-  onHealingOffer: (offer: HealingOffer) => void;
   onConditionOffer: (offer: ConditionOffer) => void;
   reset: () => void;
   bind: (senders: TableTalkSenders) => void;
@@ -192,8 +162,6 @@ export function useTableTalkState({
   displayName,
   connected,
   encounter,
-  character,
-  dispatch,
   selfParticipantId,
   ownUuids,
   applyConditionTo,
@@ -216,7 +184,6 @@ export function useTableTalkState({
   const [sentChecks, setSentChecks] = useState<
     Record<string, { total: number; attempt: number }>
   >({});
-  const [incomingHealing, setIncomingHealing] = useState<HealingOffer[]>([]);
   // offerId is deterministic per (exchange, stage, target), so a re-rolled
   // damage report re-offering the same condition dedupes rather than
   // prompting twice. Capped like every unattended queue.
@@ -243,7 +210,6 @@ export function useTableTalkState({
     setRollCall(undefined);
     setRestCall(undefined);
     setSentChecks({});
-    setIncomingHealing([]);
     setIncomingConditions([]);
   }, []);
 
@@ -281,10 +247,6 @@ export function useTableTalkState({
   const reportsEnabled =
     connected && !!encounter.dmClientId && encounter.dmClientId !== clientId;
 
-  const onHealingOffer = useCallback((offer: HealingOffer) => {
-    if (!ownIdsRef.current.includes(offer.targetId)) return;
-    setIncomingHealing((current) => [...current, offer].slice(-8));
-  }, []);
   const onConditionOffer = useCallback(
     (offer: ConditionOffer) => {
       if (!ownIdsRef.current.includes(offer.targetId)) return;
@@ -400,16 +362,6 @@ export function useTableTalkState({
       settleRestCall: (uuids) =>
         setRestCall((current) => settle(current, uuids)),
 
-      offerHealing: (targetId, amount, fromName, label) => {
-        if (!(amount > 0)) return;
-        senders.current?.sendHealingOffer({
-          offerId: randomUUID(),
-          targetId,
-          amount: Math.floor(amount),
-          fromName,
-          ...(label ? { label } : {}),
-        });
-      },
       incomingConditions,
       applyIncomingCondition: (offerId) => {
         const offer = incomingConditions.find((o) => o.offerId === offerId);
@@ -428,33 +380,6 @@ export function useTableTalkState({
         setIncomingConditions((current) =>
           current.filter((o) => o.offerId !== offerId),
         ),
-
-      incomingHealing,
-      applyIncomingHealing: (offerId) => {
-        const offer = incomingHealing.find((o) => o.offerId === offerId);
-        if (!offer || !character || offer.targetId !== selfParticipantId)
-          return;
-        const maxHpFormula =
-          character.maxHp ??
-          getOptionalInitializer(FIELD.maxHp, undefined, character);
-        const max = maxHpFormula
-          ? calculateCustomFormula(maxHpFormula, character)
-          : 0;
-        const healed = character.currHp + offer.amount;
-        dispatch(
-          updateAt(
-            charPath(FIELD.currHp),
-            max > 0 ? Math.min(max, healed) : healed,
-          ),
-        );
-        setIncomingHealing((current) =>
-          current.filter((o) => o.offerId !== offerId),
-        );
-      },
-      declineIncomingHealing: (offerId) =>
-        setIncomingHealing((current) =>
-          current.filter((o) => o.offerId !== offerId),
-        ),
     }),
     [
       reportsEnabled,
@@ -464,16 +389,13 @@ export function useTableTalkState({
       rollCall,
       restCall,
       sentChecks,
-      incomingHealing,
       incomingConditions,
       selfParticipantId,
       applyConditionTo,
       enqueueCondition,
       encounter,
-      character,
       clientId,
       displayName,
-      dispatch,
     ],
   );
 
@@ -483,7 +405,6 @@ export function useTableTalkState({
     onRollVerdict,
     onRollCall,
     onRestCall,
-    onHealingOffer,
     onConditionOffer,
     reset,
     bind,

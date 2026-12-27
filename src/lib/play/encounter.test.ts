@@ -502,6 +502,10 @@ describe("healing as a delta", () => {
     expect(healed).toEqual({ currHp: 20, maxHp: 20, ac: 15, tempHp: 3 });
   });
 
+  it("heals a row with no recorded maximum rather than zeroing it", () => {
+    expect(applyHealing({ currHp: 4, maxHp: 0, ac: 0 }, 5).currHp).toBe(9);
+  });
+
   it("ignores nonsense amounts", () => {
     const vitals = { currHp: 14, maxHp: 20, ac: 15 };
     expect(applyHealing(vitals, -5).currHp).toBe(14);

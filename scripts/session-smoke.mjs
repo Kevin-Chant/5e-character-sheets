@@ -1073,7 +1073,7 @@ const scenarios = {
     await untilText(healer.page, "Stealth");
     check("an ask can name several players", true, true);
 
-    // Healing routed through the DM: healer reports, DM approves, recipient applies.
+    // Healing routed through the DM: healer reports, DM applies, the sheet moves.
     await setHp(player.page, 20);
     await healer.page.click('[aria-label="Cast Bless"]');
     await choose(healer.page, "Who you are healing", player.name);
@@ -1083,12 +1083,14 @@ const scenarios = {
     );
     await healer.page.click('[aria-label="Close"]');
     await untilVisible(dm.page, ".dm-exchange .dm-hp-input");
-    await dm.page.click(".dm-exchange .dm-hp-input + .btn-primary"); // Approve
-    await untilText(player.page, "Apply +");
-    check("approved healing reaches the recipient", true, true);
-    await player.page.click(`text=Apply +${healed}`);
+    await dm.page.click(".dm-exchange .dm-hp-input + .btn-primary");
     await untilHp(player.page, Math.min(49, 20 + healed));
-    check("applying writes the recipient's own sheet", true, true);
+    check("healing the DM applies lands with nothing to accept", true, true);
+    check(
+      "and asks the player nothing",
+      await player.page.locator('.table-call:has-text("healing")').count(),
+      0,
+    );
 
     // A called rest reaches everyone; the rest is only taken when the player takes it.
     await choose(dm.page, "Which rest to call", "Long rest");
@@ -1610,6 +1612,25 @@ const scenarios = {
       ids.map((id) => kiSpent(drive.read(id))),
       [0, 0],
     );
+
+    // The DM's hit points reach the character she isn't looking at.
+    const ariBox = dm.page
+      .locator(".dm-row", { hasText: "Ari" })
+      .locator(".vitals-amount");
+    for (const [entry, hp] of [
+      ["9", 40],
+      ["+5", 45],
+    ]) {
+      await ariBox.fill(entry);
+      await ariBox.press("Enter");
+      await untilVisible(
+        player.page,
+        `.character-tab:has-text("Ari"):has-text("${hp}/49")`,
+      );
+    }
+    await tab("Ari").click();
+    await untilHp(player.page, 45);
+    check("a closed character opens on the hit points the DM set", true, true);
 
     // Told when the turn reaches the one that isn't open.
     const openTab = () =>

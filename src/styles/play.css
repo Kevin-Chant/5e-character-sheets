@@ -469,14 +469,6 @@
   color: var(--health);
 }
 
-.table-call.gift {
-  border-color: var(--success);
-}
-
-.table-call.gift .table-call-eyebrow {
-  color: var(--success);
-}
-
 .table-call-body {
   display: flex;
   flex-direction: column;

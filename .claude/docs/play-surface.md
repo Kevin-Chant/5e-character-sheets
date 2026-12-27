@@ -241,10 +241,10 @@ Two components carry the table zone:
   anatomy (eyebrow naming the voice / the ask / the answer / a receipt that
   outlives dismissal) for what used to be seven separately-shaped banners:
   sheet assignment and pickups, the initiative call, roll calls (with the
-  sent-total + verdict receipt), rest calls, incoming healing, incoming
+  sent-total + verdict receipt), rest calls, incoming
   conditions, and the concentration check. Tone comes from the semantic hues
   the app already trained: accent for the DM's voice, arcane for magic landing
-  on you, crimson for "something is wrong with you", green for healing. All
+  on you, crimson for "something is wrong with you". All
   logic is unchanged from the banner era — every apply is still the
   recipient's own write.
 - **`table-lane.tsx`** — the session as a place rather than a bar: the
@@ -944,7 +944,7 @@ and multiple-fights-per-session is the mission.
 
 **Why a second context.** The encounter is a shared document — merged,
 versioned, persisted. None of that applies to a rolled 17, a "give me a
-Perception check", a ruling of "that hits" or an offer of 8 healing: each
+Perception check", a ruling of "that hits" or an offer of Bless: each
 describes a moment rather than a state, is addressed to somebody, is answered or
 ignored, and is gone when the connection is. They lived in the encounter
 provider because that is where the transport is, and it reached 1075 lines
@@ -1035,8 +1035,7 @@ to rule on them. The order is now **target first, then dice**:
   shared-vitals read and conditions, one tap making it your target. The roll
   dialog's single-target select groups by the same split (Enemies above
   Party; healing reverses the order) — and healing may aim at **yourself**,
-  listed "(you)" and first in the Party group; a DM-approved self-heal offer
-  routes back to the caster like any character-backed target.
+  listed "(you)" and first in the Party group.
 
 - **Cast conditions travel as names, never mechanics.** A condition-granting
   spell (looked up by title in `spells/spell-conditions.ts` — an overlay, not
@@ -1179,16 +1178,13 @@ spansDawn?}` — never addressed,
   (`play/own-characters.ts`: the open sheet plus those this client swapped away
   from; never one another client is holding). Answering or dismissing settles
   only the open character, and the card then offers "Swap to Bex" for the rest.
-  A rest call settles when the rest is _taken_, not when its panel opens. Healing
-  and condition offers likewise arrive for any of them: a condition applies in
-  place (it's a row write), healing asks for the swap first (it's a sheet write).
-- **Healing routes through the DM, then the recipient.** The roll dialog's
-  healing result rides the same exchange with `stage: "healing"`. On the DM
-  queue, approving splits by ownership: a
-  hand-typed row applies directly (`applyHealing`); a character-backed row
-  sends `HEAL {targetId, amount, fromName, label}` and the _recipient_ gets an
-  "N healing — Apply / Ignore" call card (eyebrow naming the healer) whose Apply is their
-  own sheet write. Nobody ever writes a sheet that isn't theirs.
+  A rest call settles when the rest is _taken_, not when its panel opens. Condition
+  offers likewise arrive for any of them and apply in place (a row write).
+- **Healing is adjudicated by the DM, like damage.** The roll dialog's healing
+  result rides the same exchange with `stage: "healing"`, and the queue's Apply
+  writes the row (`applyHealing`); it reaches the sheet by the same `ownVitals`
+  route as any DM hit-point write, with nothing for the player to accept. A
+  character that isn't open takes it from the row when next opened.
 - **Death saves ride the projection** (`ParticipantVitals.deathSaves`,
   present only while down or mid-saves). The DM row always shows the "2✓ 1✗"
   chip; the party rail shows it by default behind

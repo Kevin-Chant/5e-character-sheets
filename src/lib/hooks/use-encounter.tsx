@@ -525,7 +525,6 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
     onRollVerdict: (verdict) => talkRef.current?.onRollVerdict(verdict),
     onRollCall: (call) => talkRef.current?.onRollCall(call),
     onRestCall: (call) => talkRef.current?.onRestCall(call),
-    onHealingOffer: (offer) => talkRef.current?.onHealingOffer(offer),
     onConditionOffer: (offer) => talkRef.current?.onConditionOffer(offer),
     // Only raises the prompt; the sheet itself moves when the player accepts
     // via the ordinary claim flow. A stale id (participant already gone)
@@ -610,8 +609,6 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
     displayName,
     connected: session.status === "connected",
     encounter,
-    character,
-    dispatch,
     selfParticipantId: participantFor(encounter, character?.uuid)?.id,
     ownUuids,
     // The one encounter write the chatter layer makes: a condition accepted
