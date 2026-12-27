@@ -83,12 +83,14 @@ export const spendRollRemind = (opts: {
   note: string;
   // The condition this use puts on a chosen target (see `AbilityAction`).
   applies?: AbilityAction["applies"];
+  requires?: AbilityAction["requires"];
 }): AbilityAction => ({
   id: opts.id,
   name: opts.name,
   cost: opts.cost,
   ...(opts.costNote ? { costNote: opts.costNote } : {}),
   ...(opts.applies ? { applies: opts.applies } : {}),
+  ...(opts.requires ? { requires: opts.requires } : {}),
   effects: [
     spendOneUse,
     ...(opts.roll
@@ -741,6 +743,7 @@ export const FEATURE_MECHANICS: Record<string, FeatureMechanics> = {
         name: "Stunning Strike",
         cost: "special",
         costNote: "when you hit with a melee weapon attack",
+        requires: { class: OfficialClass.Monk, level: 5 },
         note: "Target must succeed on a Constitution save (your ki save DC, 8 + PB + WIS) or be stunned until the end of your next turn.",
         applies: {
           name: "Stunned",
@@ -1094,6 +1097,22 @@ export function mechanicsForAbility(
   ability: LimitedUseAbility,
 ): FeatureMechanics | undefined {
   return ability.mechanics ?? mechanicsForTitle(ability.info.title);
+}
+
+// The actions an ability offers this character, minus any whose class level
+// they haven't reached.
+export function actionsForAbility(
+  ability: LimitedUseAbility,
+  character: Character,
+): AbilityAction[] {
+  const actions = mechanicsForAbility(ability)?.actions ?? [];
+  return actions.filter(
+    ({ requires }) =>
+      !requires ||
+      character.class.some(
+        (k) => k.name === requires.class && k.level >= requires.level,
+      ),
+  );
 }
 
 // Divine Strike's damage type, by cleric domain. `type: null` means untyped

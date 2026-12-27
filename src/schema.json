@@ -42,6 +42,21 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "requires": {
+                    "properties": {
+                        "class": {
+                            "type": "string"
+                        },
+                        "level": {
+                            "type": "number"
+                        }
+                    },
+                    "required": [
+                        "class",
+                        "level"
+                    ],
+                    "type": "object"
                 }
             },
             "required": [

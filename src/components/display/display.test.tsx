@@ -8,6 +8,7 @@ import {
   DamageType,
   FIELD,
   RestType,
+  OfficialClass,
 } from "src/lib/data/data-definitions";
 import {
   aCharacter,
@@ -639,8 +640,9 @@ describe("AbilityActions — condition-applying uses at a table", () => {
     conditions: [],
     vitals: { currHp: 7, maxHp: 7, ac: 13 },
   };
-  const withKi = (): Character => {
+  const withKi = (level = 5): Character => {
     const c = aCharacter();
+    c.class = [{ ...c.class[0], name: OfficialClass.Monk, level }];
     c.limitedUseAbilities.push({
       info: { title: "Ki", titleFormulas: [] },
       maxUses: 5,
@@ -673,6 +675,12 @@ describe("AbilityActions — condition-applying uses at a table", () => {
     screen
       .getAllByText("Stunning Strike")
       .find((el) => el.tagName === "BUTTON") as HTMLElement;
+
+  it("isn't offered before monk 5, though the Ki pool arrives at 2", () => {
+    atTable(withKi(2), vi.fn());
+    expect(screen.getByText("Flurry of Blows")).toBeInTheDocument();
+    expect(screen.queryByText("Stunning Strike")).not.toBeInTheDocument();
+  });
 
   it("asks whom, and reports the use as a cast carrying the condition", async () => {
     const sendReport = vi.fn();

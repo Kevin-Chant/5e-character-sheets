@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RestType } from "src/lib/data/data-definitions";
 import { defaultCharacter } from "src/lib/data/default-data";
 import { Character, Spell } from "src/lib/types";
 import {
@@ -190,5 +191,37 @@ describe("turnActions", () => {
     const first = turnActions(character).map((a) => a.key);
     character.currHp = 1;
     expect(turnActions(character).map((a) => a.key)).toEqual(first);
+  });
+});
+
+describe("an action its pool outruns", () => {
+  const names = (classes: [string, number][]) => {
+    const character = structuredClone(defaultCharacter) as Character;
+    character.class = classes.map(([name, level]) => ({
+      ...character.class[0],
+      name,
+      level,
+    }));
+    character.limitedUseAbilities = [
+      {
+        info: { title: "Ki", titleFormulas: [] },
+        maxUses: 2,
+        recharge: RestType.shortRest,
+        expended: 0,
+      },
+    ];
+    return turnActions(character).map((a) => a.name);
+  };
+
+  it("waits for the class level, not the character level", () => {
+    expect(names([["Monk", 2]])).toContain("Flurry of Blows");
+    expect(names([["Monk", 2]])).not.toContain("Stunning Strike");
+    expect(
+      names([
+        ["Monk", 2],
+        ["Fighter", 3],
+      ]),
+    ).not.toContain("Stunning Strike");
+    expect(names([["Monk", 5]])).toContain("Stunning Strike");
   });
 });

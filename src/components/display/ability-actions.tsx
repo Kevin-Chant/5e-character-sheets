@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LeveledSpellLevel } from "src/lib/data/data-definitions";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
 import {
-  mechanicsForAbility,
+  actionsForAbility,
   SLOT_CREATION_COSTS,
 } from "src/lib/mechanics/catalog";
 import {
@@ -40,8 +40,9 @@ export default function AbilityActions({
   index: number;
   ability: LimitedUseAbility;
 }) {
-  const actions = mechanicsForAbility(ability)?.actions;
-  if (!actions?.length) return <></>;
+  const { character } = useLoadedCharacter();
+  const actions = actionsForAbility(ability, character);
+  if (!actions.length) return <></>;
   return (
     <div className="column ability-actions font-small">
       {actions.map((action) => (

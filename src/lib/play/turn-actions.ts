@@ -1,5 +1,5 @@
 import { CastingTime, LeveledSpellLevel } from "src/lib/data/data-definitions";
-import { mechanicsForAbility } from "src/lib/mechanics/catalog";
+import { actionsForAbility } from "src/lib/mechanics/catalog";
 import {
   availableSpellSlots,
   classNameForId,
@@ -178,8 +178,7 @@ export function turnActions(character: Character): TurnAction[] {
 
   // One row per `AbilityAction` (a Ki pool is several distinct actions).
   character.limitedUseAbilities.forEach((ability, abilityIndex) => {
-    const abilityActions = mechanicsForAbility(ability)?.actions ?? [];
-    abilityActions.forEach((action) => {
+    actionsForAbility(ability, character).forEach((action) => {
       actions.push({
         kind: "ability",
         key: `ability:${abilityIndex}:${action.id}`,

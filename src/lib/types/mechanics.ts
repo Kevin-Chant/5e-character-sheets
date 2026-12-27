@@ -103,6 +103,9 @@ export interface AbilityAction {
   // Bardic Inspiration). Same shape/rounds convention as
   // `SpellConditionGrant` (1 round = 1, 1 minute = 10).
   applies?: AppliedCondition;
+  // For an action that arrives later than the pool it spends (Stunning Strike
+  // at monk 5, Ki at 2). Class level, not character level.
+  requires?: { class: ClassName; level: number };
   effects: Effect[];
 }
 

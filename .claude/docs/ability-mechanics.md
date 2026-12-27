@@ -368,6 +368,9 @@ stops). An `AbilityAction` bundles
 effects with an **action-economy cost** (`action` / `bonusAction` / `reaction`
 / `free` / `special` + `costNote`, rendered as a badge) and optional choices
 (a slot level, or a free amount capped at remaining uses — Lay on Hands).
+An action that arrives later than its pool declares `requires: { class, level }`
+(Stunning Strike is monk 5, Ki is monk 2). Read actions through
+`actionsForAbility(ability, character)`, which applies it, not off the mechanics.
 
 An action may also declare `applies: AppliedCondition` — the condition it
 puts on a chosen target (Stunning Strike's Stunned, Hexblade's Curse, Bardic
