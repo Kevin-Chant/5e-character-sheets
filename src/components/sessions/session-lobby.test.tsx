@@ -40,7 +40,7 @@ function renderLobby({
         }}
       >
         <DatastoreContext.Provider
-          value={{ characters, characterLoading: false } as never}
+          value={{ characters, folders: {}, characterLoading: false } as never}
         >
           <SessionLobby
             mode={mode}

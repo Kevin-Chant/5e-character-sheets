@@ -189,3 +189,48 @@ describe("conflict guard on shared documents", () => {
     expect(updateFile).toHaveBeenCalled();
   });
 });
+
+describe("folders", () => {
+  const ireena = "1-1-1-1-1" as UUID;
+  const ismark = "2-2-2-2-2" as UUID;
+  const written = () => JSON.parse(vi.mocked(updateFile).mock.calls.at(-1)![1]);
+
+  beforeEach(async () => {
+    vi.mocked(listAppDataFiles).mockResolvedValue([
+      { id: "folders", name: "character-folders.json" },
+    ]);
+    vi.mocked(listSharedCharacterFiles).mockResolvedValue([]);
+    vi.mocked(getFileContents).mockResolvedValue(
+      JSON.stringify({ [ireena]: "Strahd" }),
+    );
+    await GoogleDriveDatastore.initializeDatastore();
+  });
+
+  it("reads the filing without mistaking it for a character", async () => {
+    expect(GoogleDriveDatastore.listFolders!()).toEqual({ [ireena]: "Strahd" });
+    expect(GoogleDriveDatastore.listEntriesInDatastore()).toEqual([]);
+    expect((await countDriveCharacters()).privateCount).toBe(0);
+  });
+
+  it("applies a change to what another device has filed since", async () => {
+    vi.mocked(getFileContents).mockResolvedValue(
+      JSON.stringify({ [ireena]: "Barovia" }),
+    );
+    await GoogleDriveDatastore.updateFolders!((f) => ({
+      ...f,
+      [ismark]: "Barovia",
+    }));
+    expect(written()).toEqual({ [ireena]: "Barovia", [ismark]: "Barovia" });
+  });
+
+  it("refuses to write over a copy it couldn't read, then recovers", async () => {
+    const file = () =>
+      GoogleDriveDatastore.updateFolders!((f) => ({ ...f, [ismark]: "New" }));
+    vi.mocked(getFileContents).mockResolvedValueOnce(undefined);
+    await expect(file()).rejects.toThrow();
+    expect(updateFile).not.toHaveBeenCalled();
+
+    await file();
+    expect(written()).toEqual({ [ireena]: "Strahd", [ismark]: "New" });
+  });
+});

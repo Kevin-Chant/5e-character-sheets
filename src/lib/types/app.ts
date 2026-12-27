@@ -1,3 +1,4 @@
+import { Folders } from "src/lib/folders";
 import { UUID } from "crypto";
 import type {
   SharePresenceEntry,
@@ -18,6 +19,11 @@ export interface Datastore {
   listEntriesInDatastore: () => Character[];
   deleteFromDatastore: (uuid: UUID) => void;
   createCharacter?: () => Promise<Character>;
+  // This person's filing of the sheets above, as of the last read or write.
+  listFolders?: () => Folders;
+  // Applies `change` to a fresh read, so another tab's or device's filing
+  // survives; rejects rather than writing over a copy it couldn't read.
+  updateFolders?: (change: (current: Folders) => Folders) => Promise<void>;
   // Optional sharing support (currently Google Drive only).
   isShared?: (uuid: UUID) => boolean;
   // "owner" for a shareable doc we created, "recipient" for one shared with

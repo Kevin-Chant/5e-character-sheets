@@ -32,6 +32,7 @@ import {
 } from "src/lib/drive-import-link";
 import { hydrateCharacter } from "src/lib/migrations/hydrate-character";
 import { Character, Datastore, ImportHint, ShareGrant } from "src/lib/types";
+import { Folders } from "src/lib/folders";
 import { SaveConflictError } from "src/lib/save-conflict";
 import { randomUUID } from "src/lib/browser";
 
@@ -59,6 +60,13 @@ let knownFiles: Record<UUID, KnownFile> = {};
 const localCache: Record<UUID, Character> = {};
 let importedIndex: ImportedIndex = {};
 let importedIndexFileId: string | undefined;
+
+// The user's filing, in appData so it follows the account and stays out of
+// documents other people can open.
+const FOLDERS_NAME = "character-folders.json";
+let folders: Folders = {};
+let foldersFileId: string | undefined;
+let foldersWrite: Promise<void> = Promise.resolve();
 
 const sharedFileName = (character: Character) =>
   `${character.name || "Unnamed character"}.5echar`;
@@ -104,6 +112,24 @@ const writeImportedIndex = async () => {
   await updateFile(importedIndexFileId, JSON.stringify(importedIndex));
 };
 
+const readFolders = async (): Promise<Folders> => {
+  if (!foldersFileId) return {};
+  const contents = await getFileContents(foldersFileId);
+  // A failed read comes back undefined; an empty string is a file created but
+  // never written.
+  if (contents === undefined) {
+    throw new Error("Could not read the character folders from Drive.");
+  }
+  return contents ? JSON.parse(contents) : {};
+};
+
+const writeFolders = async (change: (current: Folders) => Folders) => {
+  const next = change(await readFolders());
+  if (!foldersFileId) foldersFileId = await createFile(FOLDERS_NAME);
+  await updateFile(foldersFileId, JSON.stringify(next));
+  folders = next;
+};
+
 // Everything this account holds, in one sweep. Kept separate from the module
 // caches so it can also answer for a Drive account that isn't the active
 // datastore (e.g. Settings reached from a localStorage session).
@@ -111,6 +137,7 @@ interface DriveDiscovery {
   files: Record<UUID, KnownFile>;
   index: ImportedIndex;
   indexFileId?: string;
+  foldersFileId?: string;
   counts: DriveCharacterCounts;
 }
 
@@ -121,10 +148,15 @@ const discoverDriveFiles = async (): Promise<DriveDiscovery> => {
   ]);
   const files: Record<UUID, KnownFile> = {};
   let indexFileId: string | undefined;
+  let foldersId: string | undefined;
   for (const file of appDataFiles) {
     // The index is bookkeeping, not a character.
     if (file.name === IMPORTED_INDEX_NAME) {
       indexFileId = file.id ?? undefined;
+      continue;
+    }
+    if (file.name === FOLDERS_NAME) {
+      foldersId = file.id ?? undefined;
       continue;
     }
     if (file.name && file.id) {
@@ -162,6 +194,7 @@ const discoverDriveFiles = async (): Promise<DriveDiscovery> => {
     files,
     index,
     indexFileId,
+    foldersFileId: foldersId,
     counts: { privateCount, sharedCount: sharedFiles.length, importedCount },
   };
 };
@@ -171,6 +204,7 @@ const populateKnownFiles = async () => {
   knownFiles = discovery.files;
   importedIndex = discovery.index;
   importedIndexFileId = discovery.indexFileId;
+  foldersFileId = discovery.foldersFileId;
 };
 
 const readThroughCache = async (uuid: UUID): Promise<Character | undefined> => {
@@ -461,12 +495,21 @@ const GoogleDriveDatastore: Datastore = {
     knownFiles = {};
     importedIndex = {};
     importedIndexFileId = undefined;
+    folders = {};
+    foldersFileId = undefined;
     for (const key of Object.keys(localCache)) delete localCache[key as UUID];
     await populateKnownFiles();
     const promises = Object.keys(knownFiles).map((uuid) =>
       readThroughCache(uuid as UUID),
     );
-    await Promise.all(promises);
+    // Unfiled sheets beat no sheets, so a failure here isn't one for the list.
+    const filing = readFolders().then(
+      (read) => {
+        folders = read;
+      },
+      (err) => console.error(err),
+    );
+    await Promise.all([...promises, filing]);
   },
   saveToDatastore: writeThroughCache,
   loadFromDatastore: readThroughCache,
@@ -497,6 +540,13 @@ const GoogleDriveDatastore: Datastore = {
     }
     delete localCache[uuid];
     delete knownFiles[uuid];
+  },
+  listFolders: () => folders,
+  // One at a time: overlapping read-modify-writes would lose the first.
+  updateFolders: (change) => {
+    const write = foldersWrite.then(() => writeFolders(change));
+    foldersWrite = write.catch(() => {});
+    return write;
   },
   createCharacter: async () => {
     const newDefaultCharacter = structuredClone(defaultCharacter);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FaGoogleDrive, FaLaptop } from "react-icons/fa6";
 import { Link, useLocation } from "react-router-dom";
 import LocalDatastore from "src/datastores/local-datastore";
+import FolderGroups from "src/components/folder-groups";
 import Spinner from "src/components/spinner";
 import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useDatastoreSelector } from "src/lib/hooks/use-datastore-selector";
@@ -292,34 +293,49 @@ export default function SessionLobby({
         </p>
       )}
 
-      <ul className="lobby-characters">
-        {characters.map((entry) => {
-          const chosen = hosting
-            ? broughtUuids.includes(entry.uuid)
-            : playAsUuid === entry.uuid;
-          return (
-            <li key={entry.uuid}>
-              <label className={chosen ? "chosen" : undefined}>
-                <input
-                  type={hosting ? "checkbox" : "radio"}
-                  name="lobby-character"
-                  checked={chosen}
-                  onChange={() =>
-                    hosting
-                      ? setBroughtUuids((current) =>
-                          current.includes(entry.uuid)
-                            ? current.filter((uuid) => uuid !== entry.uuid)
-                            : [...current, entry.uuid],
-                        )
-                      : setPlayAsUuid(chosen ? undefined : entry.uuid)
-                  }
-                />
-                <span className="lobby-character-name">{entry.name}</span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="lobby-sheets">
+        <FolderGroups
+          characters={characters}
+          pinned={(entry) =>
+            hosting
+              ? broughtUuids.includes(entry.uuid)
+              : playAsUuid === entry.uuid
+          }
+        >
+          {(group) => (
+            <ul className="lobby-characters">
+              {group.map((entry) => {
+                const chosen = hosting
+                  ? broughtUuids.includes(entry.uuid)
+                  : playAsUuid === entry.uuid;
+                return (
+                  <li key={entry.uuid}>
+                    <label className={chosen ? "chosen" : undefined}>
+                      <input
+                        type={hosting ? "checkbox" : "radio"}
+                        name="lobby-character"
+                        checked={chosen}
+                        onChange={() =>
+                          hosting
+                            ? setBroughtUuids((current) =>
+                                current.includes(entry.uuid)
+                                  ? current.filter(
+                                      (uuid) => uuid !== entry.uuid,
+                                    )
+                                  : [...current, entry.uuid],
+                              )
+                            : setPlayAsUuid(chosen ? undefined : entry.uuid)
+                        }
+                      />
+                      <span className="lobby-character-name">{entry.name}</span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </FolderGroups>
+      </div>
 
       {hosting && <TableNameField value={tableName} onChange={setTableName} />}
 

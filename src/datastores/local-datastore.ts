@@ -2,6 +2,7 @@ import { UUID } from "crypto";
 import { defaultCharacter } from "src/lib/data/default-data";
 import { hydrateCharacter } from "src/lib/migrations/hydrate-character";
 import { readLocalStorage, writeLocalStorage } from "src/lib/local-storage";
+import { Folders } from "src/lib/folders";
 import { Character, Datastore } from "src/lib/types";
 import { randomUUID } from "src/lib/browser";
 
@@ -36,6 +37,8 @@ const readMigratedFolder = (): Record<UUID, Character> => {
   return migrated;
 };
 
+const readFolders = (): Folders => readLocalStorage("character-folders", {});
+
 const LocalDatastore: Datastore = {
   name: "Local sheet",
   savedSheetsCopy: "Characters saved in your browser:",
@@ -66,6 +69,10 @@ const LocalDatastore: Datastore = {
     const charFolder = getOrInitializeCharacterFolder();
     delete charFolder[uuid];
     saveCharacterFolder(charFolder);
+  },
+  listFolders: readFolders,
+  updateFolders: async (change) => {
+    writeLocalStorage("character-folders", change(readFolders()));
   },
   createCharacter: () => {
     const newDefaultCharacter = structuredClone(defaultCharacter);

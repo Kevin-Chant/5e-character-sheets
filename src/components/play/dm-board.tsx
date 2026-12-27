@@ -40,6 +40,7 @@ import {
 import { playPathFor } from "src/lib/play/rejoin";
 import { inviteLink } from "src/lib/play/session";
 import { readLastDatastore } from "src/lib/last-datastore";
+import { groupByFolder, NO_FOLDER_LABEL } from "src/lib/folders";
 import { formatClass } from "src/lib/utils";
 import {
   LIVENESS_LABEL,
@@ -995,7 +996,7 @@ function AddCombatants({
 // one row, and bringing it again would reset its HP to the stored copy's.
 function AddFromSheets() {
   const { encounter, bringCharacters, sessionCode } = useEncounter();
-  const { characters } = useDatastore();
+  const { characters, folders } = useDatastore();
   const { datastore } = useDatastoreSelector();
 
   if (!datastore && readLastDatastore() === "drive") {
@@ -1024,11 +1025,14 @@ function AddFromSheets() {
           ? "All of your sheets are already here"
           : undefined
       }
-      options={available.map((c) => ({
-        value: c.uuid,
-        label: c.name || "Unnamed",
-        hint: formatClass(c.class),
-      }))}
+      options={groupByFolder(available, folders).flatMap((group) =>
+        group.characters.map((c) => ({
+          value: c.uuid,
+          label: c.name || "Unnamed",
+          hint: formatClass(c.class),
+          group: group.name ?? NO_FOLDER_LABEL,
+        })),
+      )}
       onChange={(uuid) => {
         const chosen = available.find((c) => c.uuid === uuid);
         if (chosen) bringCharacters([chosen]);

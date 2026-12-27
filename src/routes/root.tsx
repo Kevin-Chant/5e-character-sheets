@@ -36,6 +36,7 @@ import { useRollMode } from "src/lib/hooks/use-roll-mode";
 import { useSettings } from "src/lib/hooks/use-settings";
 import { useSettingsPanel } from "src/lib/hooks/use-settings-panel";
 import { useSharingSessions } from "src/lib/hooks/use-sharing-session";
+import FolderGroups from "src/components/folder-groups";
 import Modal from "src/components/modal";
 import Spinner from "src/components/spinner";
 import Tooltip from "src/components/tooltip";
@@ -76,73 +77,81 @@ function Sidebar({ close }: { close: () => void }) {
         <div id="sidebar-content" className="margin-small">
           <b>{charactersNavText}</b>
           <hr></hr>
-          <ul className="character-list">
-            {characterLoading && (
-              <div>
-                Loading <Spinner />
-              </div>
+          {characterLoading && (
+            <div>
+              Loading <Spinner />
+            </div>
+          )}
+          <FolderGroups
+            characters={characters}
+            pinned={(entry) => entry.uuid === character?.uuid}
+          >
+            {(group) => (
+              <ul className="character-list">
+                {group.map((characterEntry) => {
+                  const isSameCharacter =
+                    characterEntry.uuid === character?.uuid;
+                  return (
+                    <li key={characterEntry.uuid} className="row space-between">
+                      <Link
+                        className="no-underline font-black"
+                        to={`/sheet/${characterEntry.uuid}`}
+                        onClick={(e) => {
+                          // A modified click is "open in a new tab": leave
+                          // navigation to the browser, don't switch sheets here.
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                            return;
+                          if (!isSameCharacter) {
+                            dispatch(loadPersistedCharacter(characterEntry));
+                          }
+                          close();
+                        }}
+                      >
+                        <p className={classNames({ bold: isSameCharacter })}>
+                          {getRole(characterEntry.uuid) === "host" && (
+                            <FaTowerBroadcast
+                              className="margin-small"
+                              title="Live sharing session in progress"
+                            />
+                          )}
+                          {unsynced.has(characterEntry.uuid) && (
+                            <FaCloudArrowUp
+                              className="margin-small unsynced-badge"
+                              title="Still saving to storage — the sheet is safe to open"
+                            />
+                          )}
+                          <ShareRoleBadge
+                            uuid={characterEntry.uuid}
+                            className="margin-small"
+                          />
+                          {characterEntry.name}
+                        </p>
+                      </Link>
+                      <button
+                        className="icon-btn btn-danger"
+                        onClick={() =>
+                          deleteCharacterAndRefocus(characterEntry.uuid)
+                        }
+                      >
+                        <FaTrash />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-            {characters.map((characterEntry) => {
-              const isSameCharacter = characterEntry.uuid === character?.uuid;
-              return (
-                <li key={characterEntry.uuid} className="row space-between">
-                  <Link
-                    className="no-underline font-black"
-                    to={`/sheet/${characterEntry.uuid}`}
-                    onClick={(e) => {
-                      // A modified click is "open in a new tab": leave
-                      // navigation to the browser, don't switch sheets here.
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-                        return;
-                      if (!isSameCharacter) {
-                        dispatch(loadPersistedCharacter(characterEntry));
-                      }
-                      close();
-                    }}
-                  >
-                    <p className={classNames({ bold: isSameCharacter })}>
-                      {getRole(characterEntry.uuid) === "host" && (
-                        <FaTowerBroadcast
-                          className="margin-small"
-                          title="Live sharing session in progress"
-                        />
-                      )}
-                      {unsynced.has(characterEntry.uuid) && (
-                        <FaCloudArrowUp
-                          className="margin-small unsynced-badge"
-                          title="Still saving to storage — the sheet is safe to open"
-                        />
-                      )}
-                      <ShareRoleBadge
-                        uuid={characterEntry.uuid}
-                        className="margin-small"
-                      />
-                      {characterEntry.name}
-                    </p>
-                  </Link>
-                  <button
-                    className="icon-btn btn-danger"
-                    onClick={() =>
-                      deleteCharacterAndRefocus(characterEntry.uuid)
-                    }
-                  >
-                    <FaTrash />
-                  </button>
-                </li>
-              );
-            })}
-            {datastore?.createCharacter && (
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  close();
-                  openBuilder();
-                }}
-              >
-                Create new character
-              </button>
-            )}
-          </ul>
+          </FolderGroups>
+          {datastore?.createCharacter && (
+            <button
+              className="btn-primary"
+              onClick={() => {
+                close();
+                openBuilder();
+              }}
+            >
+              Create new character
+            </button>
+          )}
         </div>
       </div>
     </>

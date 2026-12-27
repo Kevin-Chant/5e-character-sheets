@@ -113,3 +113,86 @@
 .create-card .option-card-icon {
   font-size: 1.15rem;
 }
+
+.character-card.chosen {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* --- Folders: the picker, the drawer and the lobby share these ---------- */
+
+.organize-toggle {
+  margin-left: auto;
+}
+
+/* Follows the scroll: the sheets being ticked can be screens below it. */
+.filing-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+}
+
+.folder {
+  margin-bottom: 1rem;
+}
+
+/* auto-fill, so a folder of one keeps its card the size of its neighbours'. */
+.folder .option-grid {
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+
+.folder-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.35rem 0.25rem;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-toggle svg {
+  flex-shrink: 0;
+  font-size: 0.75em;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+
+.folder-toggle.closed svg {
+  transform: rotate(-90deg);
+}
+
+.folder-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.folder-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

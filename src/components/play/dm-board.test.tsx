@@ -48,7 +48,9 @@ describe("the DM board", () => {
     }));
     renderWithCharacter(
       <DatastoreContext.Provider
-        value={{ characters: stored, characterLoading: false } as never}
+        value={
+          { characters: stored, folders: {}, characterLoading: false } as never
+        }
       >
         <DmBoard />
       </DatastoreContext.Provider>,

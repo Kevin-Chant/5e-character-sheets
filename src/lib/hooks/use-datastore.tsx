@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useEffect, useState } from "react";
 import { Character, ImportHint } from "src/lib/types";
 import { UUID } from "crypto";
 import { useDatastoreSelector } from "./use-datastore-selector";
+import { fileUnder, Folders, renameFolder } from "src/lib/folders";
 import { missingProvider } from "src/lib/missing-provider";
 
 interface DatastoreContextData {
@@ -15,6 +16,10 @@ interface DatastoreContextData {
   // Put a character into the reactive list before any write confirms; marked
   // unsynced until `save` for its uuid succeeds.
   stageCharacter: (character: Character) => void;
+  folders: Folders;
+  // Files sheets under a folder, creating it if new; no name unfiles them.
+  moveToFolder: (uuids: UUID[], name?: string) => void;
+  renameFolder: (from: string, to: string) => void;
   // Uuids whose staged entry has not yet been confirmed written.
   unsynced: Set<UUID>;
   debounceWait: number;
@@ -43,6 +48,9 @@ export const DatastoreContext = React.createContext<DatastoreContextData>({
   ),
   deleteCharacter: missingProvider("deleteCharacter"),
   stageCharacter: missingProvider("stageCharacter"),
+  folders: {},
+  moveToFolder: missingProvider("moveToFolder"),
+  renameFolder: missingProvider("renameFolder"),
   unsynced: new Set(),
   debounceWait: 1000,
   characterLoading: false,
@@ -59,6 +67,7 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
     Record<UUID, Character>
   >({});
   const [unsynced, setUnsynced] = useState<Set<UUID>>(new Set());
+  const [folders, setFolders] = useState<Folders>({});
   const [loadError, setLoadError] = useState(false);
   // Bumping this re-runs the fetch effect for the *same* datastore object.
   const [reloadKey, setReloadKey] = useState(0);
@@ -157,12 +166,26 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
     });
   };
 
+  const changeFolders = (change: (current: Folders) => Folders) => {
+    if (!datastore?.updateFolders) return;
+    setFolders(change);
+    datastore.updateFolders(change).catch((error) => {
+      console.error("Failed to save folders", error);
+      setFolders(datastore.listFolders?.() ?? {});
+      alert(
+        "Couldn't save your folders. Check your connection and try again — " +
+          "the characters themselves are fine.",
+      );
+    });
+  };
+
   useEffect(() => {
     // Clear the outgoing store's list before fetching the new one — a Drive
     // init is several round-trips, long enough for autosave to write a
     // stale-labeled local character into Drive otherwise.
     setLocalCharacters({});
     setUnsynced(new Set());
+    setFolders({});
     setLoadError(false);
     if (!datastore) {
       setCharacterLoading(false);
@@ -184,6 +207,7 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
             charList.map((character) => [character.uuid, character]),
           ),
         );
+        setFolders(datastore.listFolders?.() ?? {});
         setCharacterLoading(false);
       })
       .catch((error) => {
@@ -209,6 +233,11 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
       importCharacter,
       deleteCharacter,
       stageCharacter,
+      folders,
+      moveToFolder: (uuids: UUID[], name?: string) =>
+        changeFolders((current) => fileUnder(current, uuids, name)),
+      renameFolder: (from: string, to: string) =>
+        changeFolders((current) => renameFolder(current, from, to)),
       unsynced,
       debounceWait: datastore?.debounceWait || 1000,
       loadError,
@@ -219,6 +248,7 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
       characterLoading,
       localCharacters,
       unsynced,
+      folders,
       datastore,
       loadError,
       refresh,

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import GoogleDriveDatastore from "src/datastores/google-drive-datastore";
 import LocalDatastore from "src/datastores/local-datastore";
+import { fileUnder } from "src/lib/folders";
 import { loadPersistedCharacter } from "src/lib/hooks/reducers/actions";
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useDatastore } from "src/lib/hooks/use-datastore";
@@ -20,6 +21,7 @@ import { writeLastDatastore } from "src/lib/last-datastore";
 export function useMoveCharacter() {
   const { datastore, setDatastore } = useDatastoreSelector();
   const { character } = useCharacter();
+  const { folders } = useDatastore();
   const { getRole, isBorrowed } = useSharingSessions();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -58,6 +60,10 @@ export function useMoveCharacter() {
     setBusy(true);
     try {
       await LocalDatastore.saveToDatastore(character);
+      const folder = folders[character.uuid];
+      await LocalDatastore.updateFolders?.((current) =>
+        fileUnder(current, [character.uuid], folder),
+      );
       // Best-effort: local copy is now canonical, so a failed delete just logs.
       Promise.resolve(
         GoogleDriveDatastore.deleteFromDatastore(character.uuid),
@@ -84,7 +90,7 @@ export function useCompleteMoveToDrive() {
   const location = useLocation();
   const navigate = useNavigate();
   const { datastore } = useDatastoreSelector();
-  const { characterLoading } = useDatastore();
+  const { characterLoading, moveToFolder } = useDatastore();
   const { dispatch, persistCharacter } = useCharacter();
   const sawDriveInit = useRef(false);
   const started = useRef(false);
@@ -116,6 +122,8 @@ export function useCompleteMoveToDrive() {
       dispatch(loadPersistedCharacter(character));
       const persisted = await persistCharacter(character);
       if (persisted) {
+        const folder = LocalDatastore.listFolders?.()[uuid];
+        if (folder) moveToFolder([uuid], folder);
         LocalDatastore.deleteFromDatastore(uuid);
       } else {
         // Local copy stays; sheet stays open with unsaved indicator, retried on next save.
