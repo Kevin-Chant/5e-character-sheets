@@ -66,6 +66,32 @@ describe("which table a stored encounter belongs to", () => {
 
     expect(fresh.participantNames).toContain("Goblin");
   });
+
+  it("doesn't count opening a sheet as prep", () => {
+    const master = dm();
+    master.host(new Broker("code-a"), "dm-token");
+    master.edit((c) => addParticipant(c, goblin));
+    master.leave();
+
+    const fresh = master.reopenAs("dm-tab-2");
+    fresh.glanceAt(CAROL, "Carol");
+    fresh.host(new Broker("code-b"), "dm-token");
+
+    expect(fresh.encounter.participants).toEqual([]);
+  });
+
+  it("reopens a table without the sheets looked at since, keeping the rest", () => {
+    const master = dm();
+    master.host(new Broker("code-a"), "dm-token");
+    master.edit((c) => addParticipant(c, goblin));
+    master.leave();
+
+    const back = master.reopenAs("dm-tab-2");
+    back.glanceAt(CAROL, "Carol");
+    back.reopen(new Broker("code-a"));
+
+    expect(back.participantNames).toEqual(["Goblin"]);
+  });
 });
 
 describe("arriving at a busy table", () => {
@@ -95,6 +121,19 @@ describe("arriving at a busy table", () => {
     expect(carol.participantNames).toContain("Ogre");
     expect(carol.encounter.round).toBe(1);
     expect(carol.participantNames).toContain("Carol");
+  });
+
+  it("brings the sheet being played and no other this tab had opened", () => {
+    const { master, carol } = busyTable();
+    const other = "44444444-4444-4444-4444-444444444444" as UUID;
+    carol.glanceAt(other, "Carol's Alt");
+    carol.join(master.broker!);
+
+    expect(master.participantNames).toEqual(["Carol", "Ogre"]);
+    expect(carol.participantNames).toEqual(["Carol", "Ogre"]);
+    expect(master.encounter.participants.some((p) => p.openedOffline)).toBe(
+      false,
+    );
   });
 
   it("does not let a DM-elsewhere arrival wipe the room or take its seat", () => {

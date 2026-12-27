@@ -291,11 +291,14 @@ like it had reopened the old session rather than started a new one. So hosting
 on a **new** code starts from `EMPTY_ENCOUNTER` when the stored one belongs to a
 session; reopening a code keeps what it has, because that _is_ walking back into
 the fight you left. The carve-out is prep: an encounter a DM built with no
-session open is theirs, so any local change made while disconnected clears the
-key, and hosting then keeps the six goblins they just lined up. **Only the
+session open is theirs, so touching a hand-typed row while disconnected clears
+the key (`editsPrep` — opening a sheet isn't prep, and doesn't), and hosting then keeps the six goblins they just lined up. **Only the
 hand-typed rows**, though: merely opening a sheet offline leaves a row for it,
 so a DM who browsed their characters used to open every new table onto all of
-them. The sheets at a new table are the ones ticked in the lobby. A **reopening
+them. The sheets at a new table are the ones ticked in the lobby. Joining
+or reopening an existing table has the same leak in a different shape, so those
+rows are marked `openedOffline` and swept on entry, all but the one the player
+is playing. A **reopening
 host also adopts** the room's sync answer the way a joiner does (see
 `connection.ts`): an answer means the table is live without them, and their
 stored copy — possibly high-revision solo prep — must not win the document

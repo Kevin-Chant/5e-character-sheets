@@ -110,6 +110,7 @@ export function useSelfParticipant({
           name: name || "You",
           characterUuid: uuid,
           ownerClientId: clientId,
+          ...(connectedRef.current ? {} : { openedOffline: true }),
           initiative: 0,
         });
       }

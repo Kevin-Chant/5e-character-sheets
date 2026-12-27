@@ -62,6 +62,9 @@ export interface Participant {
   // Which client contributed this participant, so a client leaving takes its
   // own character with it and nothing else.
   ownerClientId?: string;
+  // Seated by a sheet being opened with no session running. Local only:
+  // cleared or dropped on entering a table (`encounterForTable`).
+  openedOffline?: boolean;
   initiative: number;
   spent: TurnEconomy;
   conditions: ActiveCondition[];

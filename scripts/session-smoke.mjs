@@ -1263,7 +1263,9 @@ const scenarios = {
       "full-caster-wizard",
       "multiclass",
     ]);
-    const player = await openClient(browser, "full-caster-wizard", "player");
+    const player = await openClient(browser, "full-caster-wizard", "player", [
+      "martial-fighter",
+    ]);
 
     await dm.page.goto(`${BASE}/sheet/${dm.character.uuid}`);
     await until(
@@ -1279,11 +1281,52 @@ const scenarios = {
     await untilVisible(dm.page, ".dm-empty");
     check("a new table starts empty", await roster(dm.page), []);
 
-    await joinGame(player, code);
+    // Two sheets in one tab, navigating in-app so it stays the same client.
+    await player.page.click("text=Open a sheet and share it");
+    await untilPath(player.page, "/sheet");
+    await player.page.getByText(dm.name).first().click();
+    await untilPath(player.page, `/sheet/${dm.character.uuid}`);
+    await player.page.locator('.modal-content [aria-label="Close"]').click();
+    await player.page.click('[title="Characters"]');
+    await player.page.click(
+      `#sidebar .character-list a:has-text("${player.name}")`,
+    );
+    await untilPath(player.page, `/sheet/${player.character.uuid}`);
+    await until(
+      player.page,
+      "both opened sheets to leave local rows",
+      () =>
+        JSON.parse(localStorage.getItem("dndcharactersheets_encounter") ?? "{}")
+          .participants?.length === 2,
+    );
+    await player.page.click('[title^="Home"]');
+    await joinGame(player, code, player.name);
+    await untilRoster(dm.page, [player.name]);
+    await untilRoster(player.page, [player.name]);
+    check("a player brings only the sheet they're playing", true, true);
+
     await choose(dm.page, "Add one of your sheets", dm.name);
-    await untilRoster(dm.page, [dm.name]);
-    await untilRoster(player.page, [dm.name]);
+    await untilRoster(dm.page, [dm.name, player.name]);
+    await untilRoster(player.page, [dm.name, player.name]);
     check("a sheet added from the board reaches the table", true, true);
+
+    // Leave with a monster on the board, open a sheet, start over.
+    await dm.page.fill(".dm-add-name", "Goblin");
+    await dm.page.click('.dm-add button[type="submit"]');
+    await untilRoster(dm.page, [dm.name, player.name, "Goblin"]);
+    await dm.page.click('.session-bar button:has-text("Leave")');
+    await dm.page.goto(`${BASE}/sheet/${dm.character.uuid}`);
+    await until(
+      dm.page,
+      "the sheet to open",
+      () =>
+        /^\/sheet\/.+/.test(location.pathname) &&
+        !!document.querySelector(".hp-total, #detail"),
+    );
+    await dm.page.goto(BASE);
+    await startGame(dm);
+    await untilVisible(dm.page, ".dm-empty");
+    check("last table's monsters stay behind", await roster(dm.page), []);
 
     return [dm, player];
   },

@@ -78,6 +78,7 @@ import {
   ConnectionEvent,
   ConnectionState,
   connectionReducer,
+  editsPrep,
   encounterForTable,
   OFFLINE,
   SessionIntent,
@@ -418,7 +419,7 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
         });
         // Edited by hand with no session open: this is prep now, and prep
         // must survive being hosted later.
-        if (!silent && !connectedRef.current) {
+        if (!silent && !connectedRef.current && editsPrep(current, next)) {
           removeLocalStorage(ENCOUNTER_SESSION_STORAGE_KEY);
         }
         if (!silent) broadcastRef.current?.(next);
@@ -652,9 +653,18 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
       // rules in `receiveState`. Pinned by "does not let a DM-elsewhere
       // arrival wipe the room" in `session-lifecycle.test.ts`.
       update((current) => {
-        const base = encounterForTable(current, belongsTo, intent, {
-          ...defaultsRef.current,
-        });
+        // A DM's open sheet is a document they're reading, not their seat.
+        const playing =
+          intent.kind === "join" && sessionMemoryFor(result.code)?.seat !== "dm"
+            ? characterRef.current?.uuid
+            : undefined;
+        const base = encounterForTable(
+          current,
+          belongsTo,
+          intent,
+          { ...defaultsRef.current },
+          playing,
+        );
         // Hosting claims the seat at creation; rejoining a table you ran
         // reclaims it — the token is this browser either way, and the DM
         // shouldn't wait on a peer to confirm an often-empty realm.

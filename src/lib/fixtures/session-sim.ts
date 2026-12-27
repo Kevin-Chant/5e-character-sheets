@@ -17,6 +17,7 @@ import {
   adoptsResponse,
   ConnectionState,
   connectionReducer,
+  editsPrep,
   encounterForTable,
   OFFLINE,
   SessionIntent,
@@ -187,13 +188,16 @@ export class SimClient {
   // Local write path: bump, then publish. `silent` mirrors the provider's flag
   // for changes that came from a peer.
   private apply(change: (current: Encounter) => Encounter, silent = false) {
-    const changed = change(this.encounter);
-    if (changed === this.encounter) return;
+    const before = this.encounter;
+    const changed = change(before);
+    if (changed === before) return;
     this.encounter = silent ? changed : bumpRevision(changed, this.clientId);
     if (!silent) {
       // Edited with no session open: clear the pairing key, as the provider
       // does.
-      if (!this.broker) this.belongsTo = undefined;
+      if (!this.broker && editsPrep(before, this.encounter)) {
+        this.belongsTo = undefined;
+      }
       // A real local edit ends any standing offer to adopt a late sync answer.
       // `applyingRemote` guards changes that came from a peer.
       if (!this.applyingRemote) this.advance({ type: "local-change" });
@@ -222,11 +226,27 @@ export class SimClient {
           name: this.name,
           characterUuid: this.characterUuid,
           ownerClientId: this.clientId,
+          ...(this.broker ? {} : { openedOffline: true }),
           initiative: 0,
         }),
         id,
         { currHp, maxHp, ac },
       ),
+    );
+  }
+
+  // Look at some other sheet of this browser's, as the participant effect sees
+  // it: a row, and nothing said about wanting it at a table.
+  glanceAt(uuid: UUID, name: string) {
+    this.apply((current) =>
+      addParticipant(current, {
+        id: `self:${uuid}`,
+        name,
+        characterUuid: uuid,
+        ownerClientId: this.clientId,
+        ...(this.broker ? {} : { openedOffline: true }),
+        initiative: 0,
+      }),
     );
   }
 
@@ -264,10 +284,13 @@ export class SimClient {
     // room through the sync handshake instead (`receiveState`'s re-add/seat
     // rules), not by broadcasting here.
     this.apply((current) => {
-      const base = encounterForTable(current, belongsTo, intent, {
-        sharing: DEFAULT_SHARING,
-        hideDeathSaves: false,
-      });
+      const base = encounterForTable(
+        current,
+        belongsTo,
+        intent,
+        { sharing: DEFAULT_SHARING, hideDeathSaves: false },
+        intent.kind === "join" ? this.characterUuid : undefined,
+      );
       return intent.kind === "host"
         ? claimDmSeat(base, this.clientId, this.dmToken ?? "")
         : reclaimDmSeat(base, this.clientId, this.dmToken);

@@ -1,3 +1,4 @@
+import { UUID } from "crypto";
 import {
   EMPTY_ENCOUNTER,
   Encounter,
@@ -121,6 +122,8 @@ export function adoptsResponse(
 // (built while disconnected) is local prep, whose hand-typed rows carry into a
 // fresh host too. Its sheet rows don't: opening any sheet offline leaves one,
 // so they say what this browser looked at, not who the DM wants in the fight.
+// Walking into an existing table, only the sheet being played comes along
+// (`playing`, absent for a DM); others opened since are left behind.
 // Opening a new table is also the one moment the DM's default policy applies:
 // joining adopts the room's, and reopening keeps the copy the table already
 // made, so a default changed mid-campaign can't reach backwards.
@@ -129,12 +132,41 @@ export function encounterForTable(
   belongsTo: string | undefined,
   intent: SessionIntent,
   defaults: TableDefaults,
+  playing?: UUID,
 ): Encounter {
-  if (intent.kind === "join" || intent.reopening) return stored;
+  if (intent.kind === "join" || intent.reopening) {
+    return withoutOpenedSheets(stored, playing);
+  }
   return withTableDefaults(
     belongsTo ? EMPTY_ENCOUNTER : withoutSheets(stored),
     defaults,
   );
+}
+
+function withoutOpenedSheets(encounter: Encounter, playing?: UUID): Encounter {
+  const opened = encounter.participants.filter((p) => p.openedOffline);
+  if (opened.length === 0) return encounter;
+  const swept = opened
+    .filter((p) => p.characterUuid !== playing)
+    .reduce((rest, p) => removeParticipant(rest, p.id), encounter);
+  return {
+    ...swept,
+    participants: swept.participants.map((p) =>
+      p.openedOffline ? { ...p, openedOffline: undefined } : p,
+    ),
+  };
+}
+
+// Whether an offline change makes the stored encounter prep in its own right,
+// no longer the table's it came from. Sheets come and go just by being opened,
+// so only the hand-typed rows count. Relies on row edits preserving the
+// identity of rows they don't touch.
+export function editsPrep(before: Encounter, after: Encounter): boolean {
+  const typed = (encounter: Encounter) =>
+    encounter.participants.filter((p) => !p.characterUuid);
+  const was = typed(before);
+  const is = typed(after);
+  return was.length !== is.length || is.some((p, i) => p !== was[i]);
 }
 
 function withoutSheets(encounter: Encounter): Encounter {
