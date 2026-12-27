@@ -2,6 +2,8 @@ import { ReactNode, useState } from "react";
 import classNames from "classnames";
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useEncounter } from "src/lib/hooks/use-encounter";
+import { useDatastore } from "src/lib/hooks/use-datastore";
+import { useSwapCharacter } from "src/lib/hooks/use-swap-character";
 import { useTableTalk } from "src/lib/hooks/use-table-talk";
 import { useRest } from "src/lib/hooks/use-rest";
 import { useRoller } from "src/lib/hooks/use-roller";
@@ -11,6 +13,7 @@ import { getPB, modifier } from "src/lib/rules";
 import { initiativeModifierFor } from "src/lib/play/initiative";
 import { conditionSummary } from "src/lib/play/condition-mechanics";
 import { checkAbility, checkLabel, checkModifier } from "src/lib/play/checks";
+import { HealingOffer, rollCallExchange } from "src/lib/play/session";
 import { rollD20Check } from "src/lib/roll";
 import { randomUUID } from "src/lib/browser";
 import { Character } from "src/lib/types";
@@ -43,6 +46,66 @@ function CallCard({
   );
 }
 
+// Our other characters among `uuids`, by name.
+function useOthers(uuids: string[]) {
+  const { character } = useCharacter();
+  const { characters } = useDatastore();
+  return characters.filter(
+    (c) => c.uuid !== character?.uuid && uuids.includes(c.uuid),
+  );
+}
+
+function SwapButtons({ to }: { to: Character[] }) {
+  const swapTo = useSwapCharacter();
+  return (
+    <>
+      {to.map((c) => (
+        <button
+          key={c.uuid}
+          type="button"
+          className="btn-primary"
+          onClick={() => swapTo(c.uuid)}
+        >
+          Swap to {c.name}
+        </button>
+      ))}
+    </>
+  );
+}
+
+// An ask the open character has settled and another of ours hasn't.
+function WaitingCard({
+  awaiting,
+  skip,
+  children,
+}: {
+  awaiting: string[];
+  skip: () => void;
+  children: ReactNode;
+}) {
+  const others = useOthers(awaiting);
+  if (others.length === 0) return null;
+  return (
+    <CallCard
+      tone="ask"
+      eyebrow="Your DM"
+      actions={
+        <>
+          <SwapButtons to={others} />
+          <button type="button" onClick={skip}>
+            Skip
+          </button>
+        </>
+      }
+    >
+      <span>
+        Still waiting on{" "}
+        <strong>{others.map((c) => c.name).join(" and ")}</strong> {children}.
+      </span>
+    </CallCard>
+  );
+}
+
 // Pending calls, in the order they outrank each other: your own peril first,
 // then the DM's asks, then offers.
 export default function CallStack() {
@@ -55,8 +118,8 @@ export default function CallStack() {
     pendingAssignment,
     acceptAssignment,
     declineAssignment,
-    initiativeCalled,
-    dismissInitiativeCall,
+    initiativeAwaiting,
+    answerInitiativeCall,
     setCombatantInitiative,
   } = useEncounter();
 
@@ -68,17 +131,26 @@ export default function CallStack() {
   return (
     <div className="table-calls">
       <ConcentrationCheckCard />
-      {initiativeCalled && character && self && (
+      {character && self && initiativeAwaiting.includes(character.uuid) ? (
         <InitiativeCallCard
+          // A half-typed d20 belongs to the character it was rolled for.
+          key={character.uuid}
           character={character}
           selfId={self.id}
           setCombatantInitiative={setCombatantInitiative}
-          dismiss={dismissInitiativeCall}
+          dismiss={() => answerInitiativeCall([character.uuid])}
         />
+      ) : (
+        <WaitingCard
+          awaiting={initiativeAwaiting}
+          skip={() => answerInitiativeCall(initiativeAwaiting)}
+        >
+          to <strong>roll initiative</strong>
+        </WaitingCard>
       )}
       <RollCallCard />
       <RestCallCard />
-      <IncomingHealingCard />
+      <IncomingHealingCards />
       <IncomingConditionCards />
       {/* Declining just closes this; the offer stays open on the DM's board. */}
       {pendingAssignment && (
@@ -230,15 +302,30 @@ function InitiativeCallCard({
 // close on answering — `attemptBase` numbers a re-roll on from the last so
 // both stay keyed to the same call.
 function RollCallCard() {
-  const { rollCall, dismissRollCall, sentChecks, verdicts } = useTableTalk();
+  const { rollCall, settleRollCall, sentChecks, verdicts } = useTableTalk();
   const { character } = useCharacter();
   const { openRoller } = useRoller();
+  const others = useOthers(rollCall?.awaiting ?? []);
   if (!rollCall || !character) return null;
 
   const label = checkLabel(rollCall.check);
+  const exchangeFor = (uuid: string) => rollCallExchange(rollCall.callId, uuid);
+  const answered = rollCall.awaiting.filter(
+    (uuid) => sentChecks[exchangeFor(uuid)],
+  );
+  const unanswered = others.filter((c) => !answered.includes(c.uuid));
+  if (!rollCall.awaiting.includes(character.uuid))
+    return (
+      <WaitingCard
+        awaiting={unanswered.map((c) => c.uuid)}
+        skip={() => settleRollCall(rollCall.awaiting)}
+      >
+        for a <strong>{label}</strong>
+      </WaitingCard>
+    );
+
   const mod = checkModifier(character, rollCall.check);
-  const sent = sentChecks[rollCall.callId];
-  const verdict = verdicts[rollCall.callId];
+  const sent = sentChecks[exchangeFor(character.uuid)];
   return (
     <CallCard
       tone="ask"
@@ -247,10 +334,10 @@ function RollCallCard() {
         <>
           <button
             type="button"
-            className="btn-primary"
+            className={sent && unanswered.length ? undefined : "btn-primary"}
             onClick={() =>
               openRoller({
-                id: rollCall.callId,
+                id: exchangeFor(character.uuid),
                 label,
                 spec: {
                   kind: "check",
@@ -265,7 +352,11 @@ function RollCallCard() {
             {sent ? "Roll again" : "Roll"} ({mod >= 0 ? "+" : ""}
             {mod})
           </button>
-          <button type="button" onClick={dismissRollCall}>
+          {sent && <SwapButtons to={unanswered} />}
+          <button
+            type="button"
+            onClick={() => settleRollCall([character.uuid, ...answered])}
+          >
             {sent ? "Done" : "Not now"}
           </button>
         </>
@@ -274,39 +365,72 @@ function RollCallCard() {
       <span>
         Asks for a <strong>{label}</strong>.
       </span>
-      {sent && (
-        <span className="table-call-receipt">
-          You sent <strong>{sent.total}</strong>
-          {sent.attempt > 1 ? ` (attempt ${sent.attempt})` : ""}.
-          {verdict && (
-            <>
-              {" "}
-              Your DM says:{" "}
-              <strong>
-                {verdict === "success"
-                  ? "that's a success"
-                  : verdict === "failure"
-                    ? "that's not enough"
-                    : verdict}
-              </strong>
-              .
-            </>
-          )}
-        </span>
-      )}
+      {answered.map((uuid) => (
+        <RollCallReceipt
+          key={uuid}
+          who={
+            uuid === character.uuid
+              ? "You"
+              : (others.find((c) => c.uuid === uuid)?.name ?? "You")
+          }
+          sent={sentChecks[exchangeFor(uuid)]}
+          verdict={verdicts[exchangeFor(uuid)]}
+        />
+      ))}
     </CallCard>
+  );
+}
+
+function RollCallReceipt({
+  who,
+  sent,
+  verdict,
+}: {
+  who: string;
+  sent: { total: number; attempt: number };
+  verdict?: string;
+}) {
+  return (
+    <span className="table-call-receipt">
+      {who} sent <strong>{sent.total}</strong>
+      {sent.attempt > 1 ? ` (attempt ${sent.attempt})` : ""}.
+      {verdict && (
+        <>
+          {" "}
+          Your DM says:{" "}
+          <strong>
+            {verdict === "success"
+              ? "that's a success"
+              : verdict === "failure"
+                ? "that's not enough"
+                : verdict}
+          </strong>
+          .
+        </>
+      )}
+    </span>
   );
 }
 
 // Invitation, not a remote write: opens the player's own rest panel with the
 // table's rest kind pre-filled; the player still drives it.
 function RestCallCard() {
-  const { restCall, dismissRestCall } = useTableTalk();
+  const { restCall, settleRestCall } = useTableTalk();
   const { character } = useCharacter();
   const { openRest } = useRest();
   if (!restCall || !character) return null;
 
   const label = restCall.kind === "long" ? "long rest" : "short rest";
+  const settle = () => settleRestCall([character.uuid]);
+  if (!restCall.awaiting.includes(character.uuid))
+    return (
+      <WaitingCard
+        awaiting={restCall.awaiting}
+        skip={() => settleRestCall(restCall.awaiting)}
+      >
+        to take the <strong>{label}</strong>
+      </WaitingCard>
+    );
   return (
     <CallCard
       tone="ask"
@@ -316,14 +440,16 @@ function RestCallCard() {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => {
-              openRest({ kind: restCall.kind, spansDawn: restCall.spansDawn });
-              dismissRestCall();
-            }}
+            onClick={() =>
+              openRest(
+                { kind: restCall.kind, spansDawn: restCall.spansDawn },
+                settle,
+              )
+            }
           >
             Take it
           </button>
-          <button type="button" onClick={dismissRestCall}>
+          <button type="button" onClick={settle}>
             Not now
           </button>
         </>
@@ -337,33 +463,55 @@ function RestCallCard() {
   );
 }
 
-// DM-approved healing offer; applying it is the recipient's own write.
-function IncomingHealingCard() {
-  const { incomingHealing, applyIncomingHealing, declineIncomingHealing } =
-    useTableTalk();
-  if (!incomingHealing) return null;
+function IncomingHealingCards() {
+  const { incomingHealing } = useTableTalk();
+  return (
+    <>
+      {incomingHealing.map((offer) => (
+        <IncomingHealingCard key={offer.offerId} offer={offer} />
+      ))}
+    </>
+  );
+}
+
+// DM-approved healing offer; applying it is the recipient's own write, so one
+// for a sheet that isn't open asks for the swap first.
+function IncomingHealingCard({ offer }: { offer: HealingOffer }) {
+  const { applyIncomingHealing, declineIncomingHealing } = useTableTalk();
+  const { encounter, self } = useEncounter();
+  const target = encounter.participants.find((p) => p.id === offer.targetId);
+  const others = useOthers(target?.characterUuid ? [target.characterUuid] : []);
+  const mine = offer.targetId === self?.id;
   return (
     <CallCard
       tone="gift"
-      eyebrow={`From ${incomingHealing.fromName}`}
+      eyebrow={`From ${offer.fromName}`}
       actions={
         <>
+          {mine ? (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => applyIncomingHealing(offer.offerId)}
+            >
+              Apply +{offer.amount}
+            </button>
+          ) : (
+            <SwapButtons to={others} />
+          )}
           <button
             type="button"
-            className="btn-primary"
-            onClick={applyIncomingHealing}
+            onClick={() => declineIncomingHealing(offer.offerId)}
           >
-            Apply +{incomingHealing.amount}
-          </button>
-          <button type="button" onClick={declineIncomingHealing}>
             Ignore
           </button>
         </>
       }
     >
       <span>
-        <strong>{incomingHealing.amount} healing</strong>
-        {incomingHealing.label ? <> — {incomingHealing.label}</> : null}.
+        <strong>{offer.amount} healing</strong>
+        {!mine && target ? <> for {target.name}</> : null}
+        {offer.label ? <> — {offer.label}</> : null}.
       </span>
     </CallCard>
   );
@@ -377,10 +525,15 @@ function IncomingConditionCards() {
     applyIncomingCondition,
     declineIncomingCondition,
   } = useTableTalk();
+  const { encounter, self } = useEncounter();
   return (
     <>
       {incomingConditions.map((offer) => {
         const summary = conditionSummary(offer.condition.name);
+        const target =
+          offer.targetId === self?.id
+            ? undefined
+            : encounter.participants.find((p) => p.id === offer.targetId);
         return (
           <CallCard
             key={offer.offerId}
@@ -405,7 +558,8 @@ function IncomingConditionCards() {
             }
           >
             <span>
-              Cast <strong>{offer.label ?? offer.condition.name}</strong> on you
+              Cast <strong>{offer.label ?? offer.condition.name}</strong> on{" "}
+              {target?.name ?? "you"}
               {summary ? <> — {summary}</> : null}.
             </span>
           </CallCard>

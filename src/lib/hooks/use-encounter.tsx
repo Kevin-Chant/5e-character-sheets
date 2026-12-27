@@ -109,6 +109,7 @@ import { useSettings } from "src/lib/hooks/use-settings";
 import { useSharingSessions } from "src/lib/hooks/use-sharing-session";
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useDatastore } from "src/lib/hooks/use-datastore";
+import { ownCharacterUuids } from "src/lib/play/own-characters";
 import { hydrateCharacter } from "src/lib/migrations/hydrate-character";
 import { loadPersistedCharacter } from "src/lib/hooks/reducers/actions";
 
@@ -242,8 +243,9 @@ export interface EncounterContextData {
   // Rolls for every sheet this client brought, then prompts the table.
   callForInitiative: () => void;
   // Cleared by rolling, dismissing, combat starting, or disconnecting.
-  initiativeCalled: boolean;
-  dismissInitiativeCall: () => void;
+  // Which of our characters still owe it a roll.
+  initiativeAwaiting: string[];
+  answerInitiativeCall: (characterUuids: string[]) => void;
   // The whole character arrives over the session and opens as a borrowed
   // sheet: played, never persisted here.
   claimSheet: (participantId: string) => void;
@@ -300,8 +302,8 @@ export const NO_ENCOUNTER: EncounterContextData = {
   hideDeathSaves: false,
   setDeathSavesHidden: NOOP,
   callForInitiative: NOOP,
-  initiativeCalled: false,
-  dismissInitiativeCall: NOOP,
+  initiativeAwaiting: [],
+  answerInitiativeCall: NOOP,
   claimSheet: NOOP,
   canRun: true,
   hasDm: false,
@@ -396,8 +398,8 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
   const [concentrationCheck, setConcentrationCheck] = useState<
     { spell: string; damage: number; dc: number } | undefined
   >();
-  // The DM called for initiative and this client hasn't answered yet.
-  const [initiativeCalled, setInitiativeCalled] = useState(false);
+  const [initiativeAwaiting, setInitiativeAwaiting] = useState<string[]>([]);
+  const ownUuidsRef = useRef<string[]>([]);
 
   // Every local change: persist, then publish. `silent` is for changes that
   // came from a peer, to avoid re-broadcasting them.
@@ -516,7 +518,7 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
     // Any message from a peer counts as a heartbeat, so an active player
     // isn't marked dropped just because their phone throttled the timer.
     onPeerHeard: (fromClientId) => presenceRef.current?.touch(fromClientId),
-    onCallInitiative: () => setInitiativeCalled(true),
+    onCallInitiative: () => setInitiativeAwaiting(ownUuidsRef.current),
     // Via ref: the chatter layer is created after the transport (needs its
     // senders), but the transport needs handlers at creation time.
     onRollReport: (report) => talkRef.current?.onRollReport(report),
@@ -588,6 +590,19 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
   const present: PresentClient[] = presence.roster;
   const quietClients = presence.quiet;
 
+  const ownUuids = ownCharacterUuids(
+    encounter,
+    {
+      clientId,
+      presentIds: present.map((p) => p.clientId),
+      quietIds: quietClients,
+      connected: session.status === "connected",
+    },
+    character?.uuid,
+    storedCharacters.map((c) => c.uuid),
+  );
+  ownUuidsRef.current = ownUuids;
+
   // Rolls, rulings, asks and offers — mounted here because this is where the
   // transport is.
   const talk = useTableTalkState({
@@ -598,6 +613,7 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
     character,
     dispatch,
     selfParticipantId: participantFor(encounter, character?.uuid)?.id,
+    ownUuids,
     // The one encounter write the chatter layer makes: a condition accepted
     // from an offer, landing on the player's own row.
     applyConditionTo: useCallback(
@@ -727,14 +743,14 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
     advance({ type: "closed" });
     setPendingAssignmentId(undefined);
     setCustomName(undefined);
-    setInitiativeCalled(false);
+    setInitiativeAwaiting([]);
     answeredClaimsRef.current.clear();
     talk.reset();
   }, [disconnected]);
 
   const combatUnderway = isInCombat(encounter);
   useEffect(() => {
-    if (combatUnderway) setInitiativeCalled(false);
+    if (combatUnderway) setInitiativeAwaiting([]);
   }, [combatUnderway]);
 
   // Watches the open character's sheet HP (not the participant projection)
@@ -965,8 +981,11 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
         });
         session.sendCallInitiative();
       },
-      initiativeCalled,
-      dismissInitiativeCall: () => setInitiativeCalled(false),
+      initiativeAwaiting,
+      answerInitiativeCall: (uuids) =>
+        setInitiativeAwaiting((current) =>
+          current.filter((uuid) => !uuids.includes(uuid)),
+        ),
       claimSheet: session.requestSheet,
       bringCharacters: (characters) => {
         const rolls = characters.map(
@@ -1021,7 +1040,7 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
       pendingAssignmentId,
       concentrationCheck,
       displayName,
-      initiativeCalled,
+      initiativeAwaiting,
     ],
   );
 

@@ -4,19 +4,19 @@ import { FaXmark } from "react-icons/fa6";
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useEncounter } from "src/lib/hooks/use-encounter";
-import { loadPersistedCharacter } from "src/lib/hooks/reducers/actions";
+import { useSwapCharacter } from "src/lib/hooks/use-swap-character";
 import { participantLiveness } from "src/lib/play/liveness";
 import { groupByFolder, NO_FOLDER_LABEL } from "src/lib/folders";
 import { formatClass } from "src/lib/utils";
-import { Character } from "src/lib/types";
 import Select from "src/components/select";
 
 // For a player running more than one character: a tab for each of theirs in the
 // fight, and the rest of their sheets behind a menu. Swapping never leaves the
 // board.
 export default function CharacterSwitcher() {
-  const { character, dispatch } = useCharacter();
-  const { characters, folders, peekCharacter } = useDatastore();
+  const { character } = useCharacter();
+  const { characters, folders } = useDatastore();
+  const swapTo = useSwapCharacter();
   const {
     encounter,
     inCombat,
@@ -43,11 +43,6 @@ export default function CharacterSwitcher() {
   const benched = others.filter(
     (c) => !seated.some((p) => p.characterUuid === c.uuid),
   );
-
-  const open = (chosen: Character) => {
-    if (chosen.uuid === character?.uuid) return;
-    dispatch(loadPersistedCharacter(peekCharacter(chosen.uuid) ?? chosen));
-  };
 
   // One of ours, or left by a tab of ours that has since closed. A sheet we can
   // open but the DM or another player is holding is theirs to act with.
@@ -78,7 +73,7 @@ export default function CharacterSwitcher() {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => open(upNow)}
+            onClick={() => swapTo(upNow.uuid)}
           >
             Swap to {upNow.name}
           </button>
@@ -107,12 +102,7 @@ export default function CharacterSwitcher() {
                   acting,
                 })}
                 aria-pressed={isOpen}
-                onClick={() => {
-                  const sheet = characters.find(
-                    (c) => c.uuid === row.characterUuid,
-                  );
-                  if (sheet) open(sheet);
-                }}
+                onClick={() => row.characterUuid && swapTo(row.characterUuid)}
               >
                 <span>{row.name}</span>
                 {row.vitals && (
@@ -137,10 +127,7 @@ export default function CharacterSwitcher() {
                 group: group.name ?? NO_FOLDER_LABEL,
               })),
             )}
-            onChange={(uuid) => {
-              const chosen = benched.find((c) => c.uuid === uuid);
-              if (chosen) open(chosen);
-            }}
+            onChange={swapTo}
           />
         )}
       </nav>

@@ -539,6 +539,18 @@ describe("conditionOffersFor", () => {
     ]);
   });
 
+  it("keeps an offer to our own other character local", () => {
+    const offers = conditionOffersFor(
+      roll,
+      participants,
+      "self",
+      "Ellora",
+      undefined,
+      ["self", "ally"],
+    );
+    expect(offers.map((o) => o.toSelf)).toEqual([true, true]);
+  });
+
   it("stamps a deterministic offer id, so a re-sent report is a repeat", () => {
     const [first] = conditionOffersFor(roll, participants, "self", "Ellora");
     expect(first.offer.offerId).toBe("x1:cast:self");

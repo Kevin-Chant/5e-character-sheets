@@ -87,6 +87,11 @@ export function rollCallReaches(call: RollCall, clientId: string): boolean {
   return true;
 }
 
+// The exchange one character's answer travels under. Per character, since every
+// answer to a call shares its id and the DM's queue groups by exchange.
+export const rollCallExchange = (callId: string, characterUuid: string) =>
+  `${callId}:${characterUuid}`;
+
 // DM's rest call, always to the whole table. Carries only the kind of rest
 // and whether it spans daybreak; hit-dice/prepared-spell choices stay on
 // each player's own sheet.
@@ -135,6 +140,9 @@ export function conditionOffersFor(
   selfParticipantId: string | undefined,
   fromName: string,
   label?: string,
+  // Every row this client answers for, not only the open one: a broadcast
+  // never comes back to its sender.
+  ownIds: string[] = selfParticipantId ? [selfParticipantId] : [],
 ): { offer: ConditionOffer; toSelf: boolean }[] {
   if (!roll.condition) return [];
   const ids = roll.targetIds ?? (roll.targetId ? [roll.targetId] : []);
@@ -153,7 +161,7 @@ export function conditionOffersFor(
             : {}),
           ...(label ? { label } : {}),
         },
-        toSelf: targetId === selfParticipantId,
+        toSelf: ownIds.includes(targetId),
       },
     ];
   });

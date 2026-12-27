@@ -35,6 +35,19 @@ import { Character } from "src/lib/types";
 // the senders exist. `bind` closes that loop, like `broadcastRef` does for
 // state.
 
+// An ask, and which of our characters haven't settled it yet. Fixed on arrival,
+// so a sheet opened an hour later isn't asked to take this morning's rest.
+export type Awaited<T> = T & { awaiting: string[] };
+
+function settle<T extends { awaiting: string[] }>(
+  call: T | undefined,
+  uuids: string[],
+): T | undefined {
+  if (!call) return undefined;
+  const awaiting = call.awaiting.filter((uuid) => !uuids.includes(uuid));
+  return awaiting.length ? { ...call, awaiting } : undefined;
+}
+
 export interface TableTalkData {
   // --- Rolls at the table ---
   // A report, not a write — no-ops unless there's a table to report to, so
@@ -64,13 +77,13 @@ export interface TableTalkData {
   // Empty toClientIds means everyone; otherwise the named present clients
   // only (e.g. two rogues scouting ahead shouldn't tip off the rest).
   callForRoll: (check: RollCallCheck, toClientIds?: string[]) => void;
-  rollCall?: RollCall;
-  dismissRollCall: () => void;
+  rollCall?: Awaited<RollCall>;
+  settleRollCall: (characterUuids: string[]) => void;
 
   // --- Rest calls ---
   callForRest: (kind: RestKind, spansDawn?: boolean) => void;
-  restCall?: RestCall;
-  dismissRestCall: () => void;
+  restCall?: Awaited<RestCall>;
+  settleRestCall: (characterUuids: string[]) => void;
   // This client's own sent check answers, by exchange id — self-echoes
   // never arrive via `reports`, so this is how a roll call prompt knows
   // what it already answered.
@@ -83,9 +96,11 @@ export interface TableTalkData {
     fromName: string,
     label?: string,
   ) => void;
-  incomingHealing?: HealingOffer;
-  applyIncomingHealing: () => void;
-  declineIncomingHealing: () => void;
+  // For any of our characters; only the open one's can be applied, since it's
+  // a write to the sheet.
+  incomingHealing: HealingOffer[];
+  applyIncomingHealing: (offerId: string) => void;
+  declineIncomingHealing: (offerId: string) => void;
 
   // --- Conditions ---
   // A small queue, not latest-wins — Bless and Shield of Faith landing the
@@ -110,11 +125,12 @@ export const NO_TABLE_TALK: TableTalkData = {
   verdicts: {},
   rememberTarget: NOOP,
   callForRoll: NOOP,
-  dismissRollCall: NOOP,
+  settleRollCall: NOOP,
   callForRest: NOOP,
-  dismissRestCall: NOOP,
+  settleRestCall: NOOP,
   sentChecks: {},
   offerHealing: NOOP,
+  incomingHealing: [],
   applyIncomingHealing: NOOP,
   declineIncomingHealing: NOOP,
   incomingConditions: [],
@@ -147,6 +163,8 @@ interface TableTalkInput {
   character?: Character;
   dispatch: (action: Action) => void;
   selfParticipantId?: string;
+  // Every character this client answers for, the open one included.
+  ownUuids: string[];
   // Supplied by the encounter provider since the row is encounter state and
   // this layer owns no encounter writes of its own. Used only on accepting
   // an offer, for our own row.
@@ -177,6 +195,7 @@ export function useTableTalkState({
   character,
   dispatch,
   selfParticipantId,
+  ownUuids,
   applyConditionTo,
 }: TableTalkInput): TableTalk {
   // Received by everyone; only the DM board renders it.
@@ -185,14 +204,19 @@ export function useTableTalkState({
     Record<string, RollVerdict["outcome"]>
   >({});
   const [lastTargetId, setLastTargetId] = useState<string | undefined>();
-  const [rollCall, setRollCall] = useState<RollCall | undefined>();
-  const [restCall, setRestCall] = useState<RestCall | undefined>();
+  const [rollCall, setRollCall] = useState<Awaited<RollCall> | undefined>();
+  const [restCall, setRestCall] = useState<Awaited<RestCall> | undefined>();
+  const ownUuidsRef = React.useRef(ownUuids);
+  ownUuidsRef.current = ownUuids;
+  const ownIds = encounter.participants
+    .filter((p) => p.characterUuid && ownUuids.includes(p.characterUuid))
+    .map((p) => p.id);
+  const ownIdsRef = React.useRef(ownIds);
+  ownIdsRef.current = ownIds;
   const [sentChecks, setSentChecks] = useState<
     Record<string, { total: number; attempt: number }>
   >({});
-  const [incomingHealing, setIncomingHealing] = useState<
-    HealingOffer | undefined
-  >();
+  const [incomingHealing, setIncomingHealing] = useState<HealingOffer[]>([]);
   // offerId is deterministic per (exchange, stage, target), so a re-rolled
   // damage report re-offering the same condition dedupes rather than
   // prompting twice. Capped like every unattended queue.
@@ -219,7 +243,7 @@ export function useTableTalkState({
     setRollCall(undefined);
     setRestCall(undefined);
     setSentChecks({});
-    setIncomingHealing(undefined);
+    setIncomingHealing([]);
     setIncomingConditions([]);
   }, []);
 
@@ -244,29 +268,29 @@ export function useTableTalkState({
   const onRollCall = useCallback(
     (call: RollCall) => {
       if (!rollCallReaches(call, clientId)) return;
-      setRollCall(call);
+      setRollCall({ ...call, awaiting: ownUuidsRef.current });
     },
     [clientId],
   );
   // Never addressed, always whole-table; latest wins, same as roll calls.
-  const onRestCall = useCallback((call: RestCall) => setRestCall(call), []);
+  const onRestCall = useCallback(
+    (call: RestCall) => setRestCall({ ...call, awaiting: ownUuidsRef.current }),
+    [],
+  );
 
   const reportsEnabled =
     connected && !!encounter.dmClientId && encounter.dmClientId !== clientId;
 
-  const onHealingOffer = useCallback(
-    (offer: HealingOffer) => {
-      if (!selfParticipantId || selfParticipantId !== offer.targetId) return;
-      setIncomingHealing(offer);
-    },
-    [selfParticipantId],
-  );
+  const onHealingOffer = useCallback((offer: HealingOffer) => {
+    if (!ownIdsRef.current.includes(offer.targetId)) return;
+    setIncomingHealing((current) => [...current, offer].slice(-8));
+  }, []);
   const onConditionOffer = useCallback(
     (offer: ConditionOffer) => {
-      if (!selfParticipantId || selfParticipantId !== offer.targetId) return;
+      if (!ownIdsRef.current.includes(offer.targetId)) return;
       enqueueCondition(offer);
     },
-    [selfParticipantId, enqueueCondition],
+    [enqueueCondition],
   );
 
   const value = useMemo<TableTalkData>(
@@ -317,6 +341,7 @@ export function useTableTalkState({
           selfParticipantId,
           displayName,
           roll.label,
+          ownIdsRef.current,
         ).forEach(({ offer, toSelf }) =>
           toSelf
             ? enqueueCondition(offer)
@@ -360,8 +385,9 @@ export function useTableTalkState({
             : {}),
         }),
       rollCall,
-      // Doesn't clear on answering — stays until dismissed or replaced.
-      dismissRollCall: () => setRollCall(undefined),
+      // Rolling doesn't settle it — a re-roll stays on offer until dismissed.
+      settleRollCall: (uuids) =>
+        setRollCall((current) => settle(current, uuids)),
       sentChecks,
 
       callForRest: (kind, spansDawn) =>
@@ -371,7 +397,8 @@ export function useTableTalkState({
           ...(spansDawn ? { spansDawn: true } : {}),
         }),
       restCall,
-      dismissRestCall: () => setRestCall(undefined),
+      settleRestCall: (uuids) =>
+        setRestCall((current) => settle(current, uuids)),
 
       offerHealing: (targetId, amount, fromName, label) => {
         if (!(amount > 0)) return;
@@ -386,8 +413,8 @@ export function useTableTalkState({
       incomingConditions,
       applyIncomingCondition: (offerId) => {
         const offer = incomingConditions.find((o) => o.offerId === offerId);
-        if (offer && selfParticipantId)
-          applyConditionTo(selfParticipantId, {
+        if (offer)
+          applyConditionTo(offer.targetId, {
             ...offer.condition,
             ...(offer.fromParticipantId
               ? { from: offer.fromParticipantId }
@@ -403,25 +430,31 @@ export function useTableTalkState({
         ),
 
       incomingHealing,
-      applyIncomingHealing: () => {
-        if (incomingHealing && character) {
-          const maxHpFormula =
-            character.maxHp ??
-            getOptionalInitializer(FIELD.maxHp, undefined, character);
-          const max = maxHpFormula
-            ? calculateCustomFormula(maxHpFormula, character)
-            : 0;
-          const healed = character.currHp + incomingHealing.amount;
-          dispatch(
-            updateAt(
-              charPath(FIELD.currHp),
-              max > 0 ? Math.min(max, healed) : healed,
-            ),
-          );
-        }
-        setIncomingHealing(undefined);
+      applyIncomingHealing: (offerId) => {
+        const offer = incomingHealing.find((o) => o.offerId === offerId);
+        if (!offer || !character || offer.targetId !== selfParticipantId)
+          return;
+        const maxHpFormula =
+          character.maxHp ??
+          getOptionalInitializer(FIELD.maxHp, undefined, character);
+        const max = maxHpFormula
+          ? calculateCustomFormula(maxHpFormula, character)
+          : 0;
+        const healed = character.currHp + offer.amount;
+        dispatch(
+          updateAt(
+            charPath(FIELD.currHp),
+            max > 0 ? Math.min(max, healed) : healed,
+          ),
+        );
+        setIncomingHealing((current) =>
+          current.filter((o) => o.offerId !== offerId),
+        );
       },
-      declineIncomingHealing: () => setIncomingHealing(undefined),
+      declineIncomingHealing: (offerId) =>
+        setIncomingHealing((current) =>
+          current.filter((o) => o.offerId !== offerId),
+        ),
     }),
     [
       reportsEnabled,

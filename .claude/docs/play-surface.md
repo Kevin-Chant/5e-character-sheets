@@ -1141,8 +1141,9 @@ Four more loops on the same report-never-write pattern:
   the live roster, because an ask aimed only at someone who left would reach
   nobody and read at the table as the app swallowing it.
   The prompt (`RollCallPrompt`) is one button that opens the
-  ordinary roll dialog **aimed at the call's own exchange id**
-  (`openRoller({id: callId, attemptBase})`), so the answer is a `check`-stage
+  ordinary roll dialog **aimed at the call's exchange for that character**
+  (`rollCallExchange(callId, uuid)` — sharing the bare `callId` merged every
+  answer to a whole-table call into one card as re-rolls), so the answer is a `check`-stage
   `RollReport` under the ask and carries everything the dialog knows — Bless's
   d4, a condition's note, advantage buttons, real-dice entry. (It used to roll
   inline, which silently skipped every rider: the same character answered
@@ -1173,6 +1174,14 @@ spansDawn?}` — never addressed,
   a long rest is a dozen fields, follow-ups the player drives, and one
   undoable `replace_character` — it would be the only remote action at this
   table that rewrites a sheet nobody touched.
+- **An ask waits for each of the player's characters.** Initiative, roll and rest
+  calls each hold an `awaiting` list, fixed on arrival from `ownCharacterUuids`
+  (`play/own-characters.ts`: the open sheet plus those this client swapped away
+  from; never one another client is holding). Answering or dismissing settles
+  only the open character, and the card then offers "Swap to Bex" for the rest.
+  A rest call settles when the rest is _taken_, not when its panel opens. Healing
+  and condition offers likewise arrive for any of them: a condition applies in
+  place (it's a row write), healing asks for the swap first (it's a sheet write).
 - **Healing routes through the DM, then the recipient.** The roll dialog's
   healing result rides the same exchange with `stage: "healing"`. On the DM
   queue, approving splits by ownership: a

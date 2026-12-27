@@ -23,9 +23,11 @@ import { FaXmark } from "react-icons/fa6";
 // healing, dice a long rest hands back are spendable in the same rest.
 export default function RestDialog({
   preset,
+  onTaken,
   onClose,
 }: {
   preset?: RestPreset;
+  onTaken?: () => void;
   onClose: () => void;
 }) {
   const { character, dispatch } = useCharacter();
@@ -68,6 +70,7 @@ export default function RestDialog({
     const chosen = plans[kind];
     dispatch(replaceCharacter(applyRestPlan(character, chosen)));
     setTaken(chosen);
+    onTaken?.();
   };
 
   const title = !plan

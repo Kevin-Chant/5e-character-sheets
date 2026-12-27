@@ -1531,6 +1531,86 @@ const scenarios = {
         await client.page.locator("text=Someone else saved").count(),
         0,
       );
+    // Asks of the whole table wait for each of her characters.
+    const card = player.page.locator(".table-call");
+    const waitingOn = async (name) => {
+      await untilVisible(
+        player.page,
+        `.table-call:has-text("Still waiting on ${name}")`,
+      );
+      if (SHOTS)
+        await player.page.screenshot({
+          path: join(SHOTS, `waiting-${name}.png`),
+        });
+      await card.locator(`button:has-text("Swap to ${name}")`).click();
+      await untilVisible(
+        player.page,
+        `.character-tab.open:has-text("${name}")`,
+      );
+    };
+    await openAsks(dm.page);
+
+    await dm.page.click("text=Ask everyone");
+    await card.locator('button:has-text("Roll (")').click();
+    await waitingOn("Bex");
+    await card.locator('button:has-text("Roll (")').click();
+    await until(
+      player.page,
+      "the initiative ask to be settled",
+      () => !document.querySelector(".table-call"),
+    );
+    await dm.page.click("text=Clear all");
+
+    await choose(dm.page, "Which check or save to ask for", "Perception");
+    await dm.page.click('.dm-roll-call button[type="submit"]');
+    for (const next of ["Ari", undefined]) {
+      await card.locator('button:has-text("Roll (")').click();
+      await player.page.click('.roll-modal [aria-label="Roll"]');
+      await player.page.click('[aria-label="Close"]');
+      if (next)
+        await card.locator(`button:has-text("Swap to ${next}")`).click();
+    }
+    await until(
+      dm.page,
+      "a card for each character's answer",
+      () => document.querySelectorAll(".dm-exchange").length === 2,
+    );
+    check(
+      "each character's check is its own, not a re-roll of the other's",
+      (await dm.page.locator(".dm-exchange").allTextContents()).map((text) =>
+        ["Ari", "Bex"].find((name) => text.includes(name)),
+      ),
+      ["Bex", "Ari"],
+    );
+    await card.locator('button:has-text("Done")').click();
+    check("one Done settles the check for both", await card.count(), 0);
+
+    await choose(dm.page, "Which rest to call", "Long rest");
+    await dm.page.click('.dm-rest-call button[type="submit"]');
+    await card.locator('button:has-text("Take it")').click();
+    await player.page.click('[aria-label="Close"]');
+    check(
+      "looking at the rest without taking it leaves the ask up",
+      await card.locator('button:has-text("Take it")').count(),
+      1,
+    );
+    const takeRest = async () => {
+      await card.locator('button:has-text("Take it")').click();
+      await player.page.click("text=Take rest");
+      await player.page.click("text=Done");
+    };
+    await takeRest();
+    await waitingOn("Bex");
+    await takeRest();
+    check("the rest is settled once both took it", await card.count(), 0);
+    for (let i = 0; i < 20 && ids.some((id) => kiSpent(drive.read(id))); i++)
+      await player.page.waitForTimeout(500);
+    check(
+      "and both sheets are rested",
+      ids.map((id) => kiSpent(drive.read(id))),
+      [0, 0],
+    );
+
     // Told when the turn reaches the one that isn't open.
     const openTab = () =>
       player.page.locator(".character-tab.open span").first().textContent();
