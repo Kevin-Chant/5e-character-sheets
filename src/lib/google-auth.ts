@@ -7,6 +7,7 @@
 // silent path here needs an interactive fallback.
 
 import { useSyncExternalStore } from "react";
+import { readLastDriveAccount } from "src/lib/last-drive-account";
 
 // Shipped to the browser by design — not secrets. Configurable per-deployment
 // via env vars; defaults point at the project's own Google Cloud app.
@@ -174,8 +175,13 @@ function onTokenResponse(resp: google.accounts.oauth2.TokenResponse) {
   resolve?.(true);
 }
 
+// Set when the last request never got as far as a window.
+let popupBlocked = false;
+
 function onTokenError(error: unknown) {
   // Popup closed, or failed to open at all (blocker).
+  popupBlocked =
+    (error as { type?: string } | undefined)?.type === "popup_failed_to_open";
   console.warn("Google token request could not complete", error);
   const resolve = pendingTokenRequest;
   pendingTokenRequest = undefined;
@@ -218,12 +224,20 @@ function requestToken(
 ): Promise<boolean> {
   if (!tokenClient) return Promise.resolve(false);
   if (inflightTokenRequest) return inflightTokenRequest; // one request at a time
+  popupBlocked = false;
+  // Without a hint, someone signed in to several Google accounts is asked to
+  // choose one every time. Not for the louder prompts, where choosing a
+  // different one may be the point.
+  const account = prompt === "" ? readLastDriveAccount() : undefined;
   inflightTokenRequest = new Promise<boolean>((resolve) => {
     pendingTokenRequest = (ok) => {
       inflightTokenRequest = undefined;
       resolve(ok);
     };
-    tokenClient!.requestAccessToken({ prompt });
+    tokenClient!.requestAccessToken({
+      prompt,
+      ...(account ? { login_hint: account } : {}),
+    });
   });
   return inflightTokenRequest;
 }
@@ -282,14 +296,49 @@ export async function switchDriveAccount(): Promise<boolean> {
 }
 
 // Refresh a few minutes before expiry instead of letting the first save after
-// the hour mark 401. Best-effort: a failed refresh just flips status to
-// needs-auth, surfaced on the next write.
+// the hour mark 401. Best-effort: a failure surfaces on the next write.
 const REFRESH_LEAD_MS = 5 * 60_000;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 function cancelProactiveRefresh() {
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = undefined;
+  document.removeEventListener("click", renewOnClick, true);
+}
+
+// Even a silent refresh opens a window, which most browsers only allow during a
+// click. So when one is blocked, the next click anywhere carries it.
+function renewOnClick() {
+  document.removeEventListener("click", renewOnClick, true);
+  void requestToken("");
+}
+
+async function renewAhead() {
+  if (adoptSiblingToken()) return;
+  if (await requestToken("")) return;
+  if (popupBlocked) document.addEventListener("click", renewOnClick, true);
+  // The token we have is still good for a few minutes.
+  if (restoreToken()) setStatus("ready");
+}
+
+// Another tab may have renewed already; every tab asking for itself would open
+// a window each.
+function adoptSiblingToken(): boolean {
+  const stored = readStoredToken();
+  if (!stored || !window.gapi?.client) return false;
+  if (stored.accessToken === window.gapi.client.getToken()?.access_token) {
+    return false;
+  }
+  if (!restoreToken()) return false;
+  scheduleProactiveRefresh();
+  setStatus("ready");
+  return true;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === TOKEN_STORAGE_KEY && event.newValue) adoptSiblingToken();
+  });
 }
 
 function scheduleProactiveRefresh() {
@@ -302,7 +351,7 @@ function scheduleProactiveRefresh() {
   );
   refreshTimer = setTimeout(() => {
     refreshTimer = undefined;
-    void requestToken("");
+    void renewAhead();
   }, delay);
 }
 
@@ -375,7 +424,8 @@ export async function withDriveAuthRetry<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (err) {
     if (!isAuthFailure(err)) throw err;
-    const refreshed = hasStoredGrant() && (await requestToken(""));
+    const refreshed =
+      adoptSiblingToken() || (hasStoredGrant() && (await requestToken("")));
     if (!refreshed) {
       setStatus("needs-auth");
       throw new DriveAuthError();

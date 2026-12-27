@@ -30,6 +30,7 @@ import {
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useCharacterBuilder } from "src/lib/hooks/use-character-builder";
 import { useEditMode } from "src/lib/hooks/use-edit-mode";
+import { useDriveAccount } from "src/lib/hooks/use-drive-account";
 import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useDatastoreSelector } from "src/lib/hooks/use-datastore-selector";
 import { useRollMode } from "src/lib/hooks/use-roll-mode";
@@ -161,6 +162,8 @@ function Sidebar({ close }: { close: () => void }) {
 }
 
 export default function Root() {
+  // Records which account this is, so renewals can name it.
+  useDriveAccount();
   const [showSidebar, setShowSidebar] = useState(false);
   const { datastore } = useDatastoreSelector();
   const {
