@@ -49,8 +49,8 @@ import {
   subclassSpellIndicesAt,
 } from "src/lib/builder/subclasses";
 import {
-  addCatalogSpell,
   addCatalogSpellOnce,
+  markAlwaysPrepared,
 } from "src/lib/builder/grant-spells";
 import {
   applyLevelEffects,
@@ -208,7 +208,7 @@ function applySubclassGrant(
   for (const f of grant.features ?? [])
     char.features.push(text(f.title, f.detail));
   for (const index of grant.spellIndices ?? [])
-    addCatalogSpell(char, index, className);
+    addCatalogSpellOnce(char, index, className, true);
 }
 
 // The tool picks a class level offers, narrowed to the multiclass allowance
@@ -579,6 +579,8 @@ export function applyClassLevel(
     level,
   ))
     addCatalogSpellOnce(char, index, className, true);
+  // Catches a granted spell the player had already picked for themselves.
+  markAlwaysPrepared(char);
 
   // 9c. Feature prose a sub-choice confers (a Totem Warrior's totem, a Storm
   //     Herald's environment).

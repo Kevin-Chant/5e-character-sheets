@@ -11,6 +11,7 @@ import {
 import { upperFirst } from "lodash";
 import { calculateCustomFormula } from "src/lib/formula";
 import {
+  alwaysPreparedCount,
   classById,
   classNameForId,
   expendedSpellSlots,
@@ -85,6 +86,7 @@ function PreparedCounts({ character }: SpellsTableProps) {
         name: klass.name,
         allowance,
         prepared: preparedSpellsFor(character, klass.id),
+        always: alwaysPreparedCount(character, klass.id),
       };
     })
     .filter((r) => r !== undefined);
@@ -100,10 +102,18 @@ function PreparedCounts({ character }: SpellsTableProps) {
             className={classNames("prepared-count", {
               over: row.prepared > row.allowance,
             })}
-            title={`${row.name}: ${row.prepared} of ${row.allowance} prepared`}
+            title={
+              `${row.name}: ${row.prepared} of ${row.allowance} prepared` +
+              (row.always > 0
+                ? `, plus ${row.always} always prepared that don't count`
+                : "")
+            }
           >
             {rows.length > 1 && <b>{row.name} </b>}
             {row.prepared} / {row.allowance}
+            {row.always > 0 && (
+              <span className="muted font-small"> + {row.always} always</span>
+            )}
           </span>
         ))}
       </div>

@@ -1,6 +1,7 @@
 import { Character } from "src/lib/types";
 import { syncClassPools, syncRacePools } from "src/lib/builder/class-pools";
 import { syncOptionHosts } from "src/lib/builder/level-grants";
+import { markAlwaysPrepared } from "src/lib/builder/grant-spells";
 
 // Content counterpart to migrate-character.ts, not a migration: runs the same
 // idempotent convergers a level-up runs (create missing pools/action hosts,
@@ -21,5 +22,6 @@ export function reconcileCharacterContent(character: Character): boolean {
     ...(character.features ?? []).map((f) => f.title),
   ]);
   syncOptionHosts(character);
-  return JSON.stringify(character.limitedUseAbilities) !== before;
+  const marked = markAlwaysPrepared(character);
+  return marked || JSON.stringify(character.limitedUseAbilities) !== before;
 }

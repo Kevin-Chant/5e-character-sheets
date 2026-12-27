@@ -1024,8 +1024,7 @@ const PREPARED_LEVEL_DIVISOR: Partial<
 /**
  * How many spells this class can have prepared: spellcasting modifier plus
  * some fraction of level, minimum 1. Null for a class with a fixed repertoire.
- * Does not model always-prepared domain/oath/circle spells — the sheet has no
- * "always prepared" flag, so the count reflects boxes actually ticked.
+ * Always-prepared spells (domain, oath, circle) sit outside it.
  */
 export function preparedSpellCount(
   character: Character,
@@ -1056,6 +1055,16 @@ export function preparedSpellsFor(character: Character, classId: UUID): number {
         ).length,
       0,
     );
+}
+
+export function alwaysPreparedCount(
+  character: Character,
+  classId: UUID,
+): number {
+  return Object.entries(character.spells)
+    .filter(([bucket]) => Number(bucket) > 0)
+    .flatMap(([, list]) => list ?? [])
+    .filter((s) => s.alwaysPrepared && s.spellcastingClass === classId).length;
 }
 
 // The character's spellcasting classes that are official 5e classes (known

@@ -22,7 +22,12 @@ import { fromStack, updateAt } from "src/lib/cursor";
 import { ControlledEditTextLine } from "./edit-text-line";
 import { FaTrash } from "react-icons/fa6";
 import OptionOrCustomValue from "./display/option-or-custom-value";
-import { DEFAULT_SPELL_DURATIONS, DEFAULT_SPELL_RANGES } from "src/lib/rules";
+import {
+  classNameForId,
+  DEFAULT_SPELL_DURATIONS,
+  DEFAULT_SPELL_RANGES,
+  isPreparedCaster,
+} from "src/lib/rules";
 import EditSpellMechanics from "./edit-spell-mechanics";
 import Select from "src/components/select";
 
@@ -214,11 +219,33 @@ export default function EditSpell() {
             <input
               type="checkbox"
               checked={!!spell.prepared}
+              disabled={spell.alwaysPrepared}
               onChange={(e) => updateSpellField("prepared", e.target.checked)}
             />{" "}
             Prepared
           </label>
         )}
+        {!isCantrip &&
+          isPreparedCaster(
+            classNameForId(character, spell.spellcastingClass) ?? "",
+          ) && (
+            <label title="From a subclass, feat or other feature. Doesn't count against how many you can prepare.">
+              <input
+                type="checkbox"
+                checked={!!spell.alwaysPrepared}
+                onChange={(e) =>
+                  dispatch(
+                    updateAt(spellCursor, {
+                      ...spell,
+                      alwaysPrepared: e.target.checked,
+                      prepared: e.target.checked || spell.prepared,
+                    }),
+                  )
+                }
+              />{" "}
+              Always prepared
+            </label>
+          )}
         <label>
           <input
             type="checkbox"

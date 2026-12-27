@@ -4,7 +4,12 @@ import { useLoadedCharacter } from "src/lib/hooks/use-character";
 import { useTargetedField } from "src/lib/hooks/use-targeted-field";
 import { fromStack, updateAt } from "src/lib/cursor";
 import { getFieldValue } from "src/lib/fields";
-import { classNameForId, officialSpellcastingClasses } from "src/lib/rules";
+import {
+  classById,
+  classNameForId,
+  officialSpellcastingClasses,
+} from "src/lib/rules";
+import { alwaysPreparedNames } from "src/lib/builder/grant-spells";
 import { randomUUID } from "src/lib/browser";
 import { Spell } from "src/lib/types";
 import { buildSpellFromCatalog } from "src/lib/spells/spell-adapter";
@@ -60,7 +65,16 @@ export default function AddSpellFromCatalog() {
   const add = (entry: CatalogSpell) => {
     const bucket = fromStack<Spell[]>(FIELD.spells, levelKey);
     const list: Spell[] = getFieldValue(bucket.toString(), character) ?? [];
-    const newList = list.concat(buildSpellFromCatalog(entry, tagClassId));
+    const spell = buildSpellFromCatalog(entry, tagClassId);
+    const klass = classById(character, tagClassId);
+    if (
+      klass &&
+      alwaysPreparedNames(character, klass).has(entry.name.trim().toLowerCase())
+    ) {
+      spell.alwaysPrepared = true;
+      spell.prepared = true;
+    }
+    const newList = list.concat(spell);
     dispatch(updateAt(bucket, newList));
     replaceCursor(bucket.at(newList.length - 1));
   };

@@ -6,7 +6,9 @@ import {
   renderWithCharacter,
 } from "src/lib/fixtures/render-with-character";
 import { Character } from "src/lib/types";
-import { OfficialClass } from "src/lib/data/data-definitions";
+import userEvent from "@testing-library/user-event";
+import { FIELD, OfficialClass } from "src/lib/data/data-definitions";
+import EditSpell from "./edit-spell";
 import Spellcasting from "./spellcasting";
 
 // The default character is a Paladin/Warlock, and `Spellcasting` back-fills a
@@ -104,5 +106,46 @@ describe("spell slot captions", () => {
     });
     expect(screen.getAllByText("Slots").length).toBeGreaterThan(0);
     expect(screen.queryByText("Slot")).not.toBeInTheDocument();
+  });
+});
+
+describe("always-prepared spells", () => {
+  const cleric = () => {
+    const c = aCharacter();
+    const id = c.class[0].id;
+    c.class = [
+      { id, name: OfficialClass.Cleric, level: 3, subclass: "Homebrew" },
+    ];
+    c.spellcastingClasses = [{ classId: id }];
+    c.spells = {
+      1: ["Bless", "Bane"].map((title) => ({
+        spellcastingClass: id,
+        info: { title, titleFormulas: [] },
+        prepared: true,
+      })),
+    };
+    return c;
+  };
+
+  it("can be marked by hand in the spell editor", async () => {
+    const harness = renderWithCharacter(<EditSpell />, {
+      character: cleric(),
+      targetedField: FIELD.spells,
+      subField: "1.0",
+    });
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Always prepared" }),
+    );
+    expect(harness.character.spells[1]![0].alwaysPrepared).toBe(true);
+    expect(screen.getByRole("checkbox", { name: "Prepared" })).toBeDisabled();
+  });
+
+  it("are counted beside the allowance, not in it", () => {
+    const c = cleric();
+    c.spells[1]![0].alwaysPrepared = true;
+    renderWithCharacter(<Spellcasting />, { character: c, editMode: false });
+    expect(document.querySelector(".prepared-count")).toHaveTextContent(
+      /^1 \/ \d+ \+ 1 always$/,
+    );
   });
 });

@@ -81,9 +81,9 @@ export function applyFeat(
       operands: [char.initiativeFormula ?? StatKey.dex, g.initiativeBonus],
     };
   for (const index of g.fixedCantrips ?? [])
-    addCatalogSpell(char, index, state.className ?? "");
+    addCatalogSpell(char, index, state.className ?? "", true);
   for (const index of g.fixedSpells ?? [])
-    addCatalogSpell(char, index, state.className ?? "");
+    addCatalogSpell(char, index, state.className ?? "", true);
   if (g.limitedUse)
     char.limitedUseAbilities.push({
       info: text(g.limitedUse.name, g.limitedUse.detail),
@@ -111,5 +111,5 @@ export function applyFeat(
     ]);
   for (const indices of Object.values(state.featSpellChoices))
     for (const index of indices)
-      addCatalogSpell(char, index, state.className ?? "");
+      addCatalogSpell(char, index, state.className ?? "", true);
 }

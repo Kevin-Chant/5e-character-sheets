@@ -458,6 +458,12 @@ A subclass confers content two ways, and the difference is purely _when_:
   is chosen — the builder at level 1 for cleric/sorcerer/warlock, the level-up
   wizard at 2 for druid/wizard and 3 for everyone else. It is the only shape
   that can grant proficiencies and always-prepared `spellIndices`.
+  For a prepared caster those spells (and the by-level tiers, a Land druid's
+  terrain, a feat's named spells) carry `Spell.alwaysPrepared`, which keeps them
+  off the prepared count. `markAlwaysPrepared` (`builder/grant-spells.ts`) sets it
+  on level-up and on every load, matching by name, so older and hand-built sheets
+  converge. A stored `false` means the player unticked it in the spell editor and
+  is never overridden; anything the catalog can't know is ticked there by hand.
 - **`levelFeatures`** (`CatalogSubclass.levelFeatures`, class level → features)
   fires at **each** level the subclass gives something. Prose only.
 

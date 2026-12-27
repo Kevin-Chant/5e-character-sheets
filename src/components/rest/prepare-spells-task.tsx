@@ -110,11 +110,13 @@ export default function PrepareSpellsTask({
                   <input
                     type="checkbox"
                     checked={!!spell.prepared}
+                    disabled={spell.alwaysPrepared}
                     onChange={(e) => toggle(level, index, e.target.checked)}
                   />
                   <span className="rest-spell-name">{spellName(spell)}</span>
                   <span className="rest-spell-level text-muted font-small">
                     {ordinal(level)}
+                    {spell.alwaysPrepared && " · always prepared"}
                   </span>
                 </label>
               </li>

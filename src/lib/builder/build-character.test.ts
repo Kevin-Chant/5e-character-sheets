@@ -304,6 +304,7 @@ describe("buildCharacter — level-1 subclass mechanics", () => {
     // 1st-level spells even though the player didn't pick them.
     const first = char.spells[1]?.map((s) => s.info.title) ?? [];
     expect(first).toEqual(expect.arrayContaining(["Bless", "Cure Wounds"]));
+    expect(char.spells[1]?.every((s) => s.alwaysPrepared)).toBe(true);
     // The subclass's level-1 feature is merged into the sheet.
     expect(char.features.map((f) => f.title)).toContain("Disciple of Life");
   });
