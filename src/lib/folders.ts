@@ -30,7 +30,7 @@ export function groupByFolder(
     if (!name) unfiled.push(character);
     else named.set(name, [...(named.get(name) ?? []), character]);
   }
-  const groups: FolderGroup[] = [...named.keys()]
+  const groups: FolderGroup[] = Array.from(named.keys())
     .sort(byName)
     .map((name) => ({ name, characters: named.get(name)! }));
   return unfiled.length > 0 ? [...groups, { characters: unfiled }] : groups;
