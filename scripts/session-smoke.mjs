@@ -1673,6 +1673,87 @@ const scenarios = {
     return [dm, player];
   },
 
+  // The DM shows a picture: relayed over HTTP, never the realm.
+  async image(browser) {
+    const dm = await openClient(browser, "full-caster-wizard", "dm");
+    const player = await openClient(browser, "martial-fighter", "player");
+    const late = await openClient(browser, "multiclass", "late");
+    const code = await startGame(dm);
+    await joinGame(player, code, player.name);
+
+    const picture = {
+      name: "secret-lair.png",
+      mimeType: "image/png",
+      buffer: await dm.page.screenshot(),
+    };
+    const SHOWN = ".shared-image-frame img";
+    const drawn = (page) =>
+      until(
+        page,
+        "the image to be drawn",
+        (sel) => document.querySelector(sel)?.naturalWidth > 0,
+        SHOWN,
+      );
+    const choose = () =>
+      dm.page.setInputFiles('[aria-label="Image to show"]', picture);
+    await choose();
+    await untilVisible(dm.page, ".image-chooser-preview");
+    check(
+      "picking a file shows the players nothing yet",
+      await player.page.locator(".shared-image").count(),
+      0,
+    );
+    await dm.page.click("text=Show to players");
+    await drawn(dm.page);
+    await drawn(player.page);
+    check("the player sees it", true, true);
+    check(
+      "and isn't told what the file was called",
+      (await player.page.content()).includes("secret-lair"),
+      false,
+    );
+    if (SHOTS) {
+      await player.page.screenshot({ path: join(SHOTS, "shown-player.png") });
+      await dm.page.screenshot({ path: join(SHOTS, "shown-dm.png") });
+    }
+
+    await player.page.click(".shared-image-frame");
+    await player.page.click('[aria-label="Zoom in"]');
+    const transform = () =>
+      player.page.locator(".image-viewer img").getAttribute("style");
+    const before = await transform();
+    await player.page.mouse.move(600, 400);
+    await player.page.mouse.down();
+    await player.page.mouse.move(500, 350, { steps: 4 });
+    await player.page.mouse.up();
+    check("it can be dragged around", (await transform()) !== before, true);
+    await player.page.keyboard.press("Escape");
+    check("and closed", await player.page.locator(".image-viewer").count(), 0);
+
+    await joinGame(late, code, late.name);
+    await drawn(late.page);
+    check("somebody arriving late sees it too", true, true);
+
+    // The sidecar restarts, or the table was empty a while.
+    const realm = `sess${code.replace(/-/g, "")}`;
+    await fetch(`${SIDECAR}/tableImage/${realm}`, { method: "DELETE" });
+    await late.page.reload();
+    await untilText(late.page, "The image isn't available right now");
+    await dm.page.reload();
+    await drawn(late.page);
+    check("the DM's browser puts back one the sidecar lost", true, true);
+
+    await dm.page.click("text=Stop showing");
+    for (const { page } of [player, late])
+      await until(
+        page,
+        "the image to come down",
+        () => !document.querySelector(".shared-image"),
+      );
+    check("it comes down for everybody", true, true);
+    return [dm, player, late];
+  },
+
   // The DM's tab goes away and comes back. Nobody tells the player, whose
   // socket is fine; they have to notice, save for themselves, and hand over.
   async handover(browser) {

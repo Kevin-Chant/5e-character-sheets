@@ -256,6 +256,36 @@ Two components carry the table zone:
   nothing in the app. Chatter carries the same honesty marks the DM queue
   does (re-rolled, real dice), at a whisper.
 
+## Showing an image
+
+The DM can show the table one picture (a battlemap, a handout). The encounter
+carries only `image: {id, width, height}`, in a lane of its own (`imageRev`), so
+late joiners and reloads get it like any other table fact. **The bytes never touch
+the realm**: the broker sends every message to every member, over the socket the
+fight runs on. They go over plain HTTP to the sidecar's `/tableImage`
+(`play/shared-image.ts`, `hooks/use-shared-image.tsx`,
+`components/play/shared-image-panel.tsx`, `image-viewer.tsx`).
+
+- **The client re-encodes** to WebP (JPEG on Safari) under 1.9 MB, which also drops
+  a photo's metadata. The file's name is never sent: it can be a spoiler. For the
+  same reason, picking a file only previews it.
+- **The sidecar holds it in memory only**: one per table, needing somebody at the
+  table, dropped five minutes after the table empties. With no accounts, that is
+  what keeps it from being a public file host — nothing lasts, adds up, or can be
+  linked to (a download must name its table in an `X-Table` header). Caps on the
+  total, per address, downloads per image and bytes per day are constants at the
+  top of `server/server.js`, each overridable by environment variable;
+  `TABLE_IMAGES=off` turns the feature off.
+- **The DM's browser keeps its own copy** (Cache API, ten tables) and re-uploads on
+  connecting if the sidecar has lost it, which every sidecar deploy causes. The new
+  upload gets a new id, which is what tells the players to fetch again.
+- **Fog of war would have to be cut out of the picture before upload.** Drawing it
+  over the top in the player's browser would be fake privacy.
+
+`src/lib/realm/sidecar.test.ts` drives the real server for all of this, and for the
+WAMP message limit (`MAX_MESSAGE_BYTES`, 1 MB, enforced before the frame is
+buffered because the broker's `ws` has no `maxPayload`).
+
 ## Styling
 
 `src/styles/play.css`, imported from `index.css` with the other route

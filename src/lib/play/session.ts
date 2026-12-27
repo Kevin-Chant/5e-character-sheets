@@ -335,6 +335,7 @@ export const ENCOUNTER_LANES: Lane<Encounter>[] = [
   // this lane; erasing the seat takes `dmToken` with it, making the loss
   // unrecoverable.
   { rev: "seatRev", fields: ["dmClientId", "dmToken"] },
+  { rev: "imageRev", fields: ["image"] },
 ];
 
 export const PARTICIPANT_LANES: Lane<Participant>[] = [
@@ -466,10 +467,12 @@ export function mergeEncounter(
     if (combined !== p) rowsChanged = true;
     return combined;
   });
-  // A joiner takes the room's seat regardless of counters — its own unrelated
-  // seatRev could otherwise out-vote a young room's.
+  // A joiner takes the room's seat and image regardless of counters — its own
+  // unrelated ones could otherwise out-vote a young room's.
   const lanes = adopt
-    ? ENCOUNTER_LANES.filter((lane) => lane.rev !== "seatRev")
+    ? ENCOUNTER_LANES.filter(
+        (lane) => lane.rev !== "seatRev" && lane.rev !== "imageRev",
+      )
     : ENCOUNTER_LANES;
   const withLanes = takeLanes(base, other, lanes);
   // Nothing of the loser survived and the loser was us: must stay identity

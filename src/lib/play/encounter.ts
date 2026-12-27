@@ -168,6 +168,13 @@ export function healthDescriptor(
   return "Healthy";
 }
 
+// The picture the DM is showing: where the sidecar holds it, never its bytes.
+export interface SharedImage {
+  id: string;
+  width: number;
+  height: number;
+}
+
 export interface Encounter {
   // 0 = not in combat. The encounter object always exists (turn economy and
   // conditions are useful outside a fight too).
@@ -202,6 +209,8 @@ export interface Encounter {
   sharing?: SharingLevel;
   // Death saves show to the party by default; DM always sees them.
   hideDeathSaves?: boolean;
+  image?: SharedImage;
+  imageRev?: number;
   // Document lane: bumped on every local write. Decides only the roster
   // (which rows exist, in what order) — every field with its own lane
   // resolves on that lane instead. Membership merge is bespoke/asymmetric,
@@ -741,6 +750,14 @@ export function setHideDeathSaves(
     hideDeathSaves: hide,
     policyRev: (encounter.policyRev ?? 0) + 1,
   };
+}
+
+export function setImage(
+  encounter: Encounter,
+  image: SharedImage | undefined,
+): Encounter {
+  if (encounter.image?.id === image?.id) return encounter;
+  return { ...encounter, image, imageRev: (encounter.imageRev ?? 0) + 1 };
 }
 
 // A DM's per-device starting point for a table's policy, held in Settings.

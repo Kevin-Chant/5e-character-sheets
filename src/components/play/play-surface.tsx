@@ -32,6 +32,7 @@ import DmBoard from "./dm-board";
 import InitiativeRail from "./initiative-rail";
 import PlayVitals from "./play-vitals";
 import SessionBar from "./session-bar";
+import SharedImagePanel from "./shared-image-panel";
 import TableLane from "./table-lane";
 import TargetStrip from "./target-strip";
 import TurnEconomy from "./turn-economy";
@@ -106,6 +107,7 @@ export default function PlaySurface() {
             <RejoinBanner rejoin={rejoin} />
             <InitiativeRail variant={isDm ? "dm" : "player"} />
             {!isDm && <CharacterSwitcher />}
+            <SharedImagePanel />
             {isDm ? (
               <DmBoard />
             ) : (

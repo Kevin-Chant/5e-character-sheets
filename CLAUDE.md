@@ -23,7 +23,7 @@ Full local dev is two processes: `pnpm dev` + `pnpm server`.
 
 ## Architecture
 
-A **client-side React 18 + TypeScript SPA** (Vite). There is **no backend database and no accounts** — character data lives only in the browser, the user's Google Drive, or a peer's live session. The Node sidecar (`server/server.js`) is a stateless WAMP message broker, not a data store.
+A **client-side React 18 + TypeScript SPA** (Vite). There is **no backend database and no accounts** — character data lives only in the browser, the user's Google Drive, or a peer's live session. The Node sidecar (`server/server.js`) is a stateless WAMP message broker, not a data store. The one thing it holds is the picture a DM is currently showing the table, in memory and only while the table is occupied ("Showing an image" in [`.claude/docs/play-surface.md`](.claude/docs/play-surface.md)).
 
 ### Storage: the `Datastore` abstraction (`src/datastores/`, interface in `src/lib/types.ts`)
 

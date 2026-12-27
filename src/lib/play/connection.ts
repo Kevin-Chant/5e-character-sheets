@@ -5,6 +5,7 @@ import {
   removeParticipant,
   TableDefaults,
   withTableDefaults,
+  setImage,
 } from "src/lib/play/encounter";
 
 // State machine for a party session's sync handshake: a joiner asks the room
@@ -138,7 +139,7 @@ export function encounterForTable(
     return withoutOpenedSheets(stored, playing);
   }
   return withTableDefaults(
-    belongsTo ? EMPTY_ENCOUNTER : withoutSheets(stored),
+    belongsTo ? EMPTY_ENCOUNTER : setImage(withoutSheets(stored), undefined),
     defaults,
   );
 }

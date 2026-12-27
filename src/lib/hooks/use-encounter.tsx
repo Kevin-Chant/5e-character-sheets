@@ -50,6 +50,8 @@ import {
   reseatParticipant,
   setConcentration,
   setHidden,
+  setImage,
+  SharedImage,
   setSide,
   setHideDeathSaves,
   setInitiative,
@@ -188,6 +190,7 @@ export interface EncounterContextData {
   // it to their sheet; for a DM-owned/hand-typed row this is the record.
   setCombatantVitals: (id: string, vitals: ParticipantVitals) => void;
   giveCondition: (id: string, condition: ActiveCondition) => void;
+  showImage: (image: SharedImage | undefined) => void;
   takeCondition: (id: string, name: ConditionName) => void;
   concentrateOn: (id: string, concentration: Concentration | undefined) => void;
 
@@ -281,6 +284,7 @@ export const NO_ENCOUNTER: EncounterContextData = {
   giveCondition: NOOP,
   takeCondition: NOOP,
   concentrateOn: NOOP,
+  showImage: NOOP,
   clientId: "",
   rememberedSessions: [],
   forgetRememberedSession: NOOP,
@@ -895,6 +899,7 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
         update((current) => setSpent(current, id, slot, spent)),
       setCombatantVitals: (id, vitals) =>
         update((current) => setVitals(current, id, vitals)),
+      showImage: (image) => update((current) => setImage(current, image)),
       giveCondition: (id, condition) =>
         update((current) => addCondition(current, id, condition)),
       takeCondition: (id, conditionName) =>
