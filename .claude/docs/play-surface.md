@@ -95,8 +95,8 @@ follow-ups, prose over automation).
   can't see a DM ruling, a readied action, or an Action Surge.
 - **`available: false` dims a row, it never disables it.** No slots left, pool
   empty, spell not prepared — all stated, none enforced.
-- **The one exception is `CastButton`,** disabled at zero slots. That's
-  arithmetic, not a rules judgement: you cannot expend a slot that doesn't exist.
+- **Casting offers only slots you have**, plus **No slot** for rituals, items and
+  free castings, so an empty pool never blocks a spell outright.
 
 The turn state lives on the **participant** (`Participant.spent`), not the
 character — a turn is a fact about the encounter, so it syncs to the table and
@@ -129,10 +129,15 @@ surface therefore wraps its subtree in an `EditModeContext.Provider` pinned to
 `PlaySurface` also mounts its own `RollerProvider` + `RollModal`, since those
 live inside `charsheet.tsx` and the play route doesn't render it.
 
-Casting spends the slot via `resolveEffects([{ effect: "expendSlot" }])` — the
-existing mechanics interpreter — so it syncs, undoes and autosaves like any edit.
-The roll dialog deliberately does _not_ spend the slot (it only picks a level to
-scale damage by), which is why the board offers an explicit `Cast`.
+**A spell row has one button, `Cast`**, which opens the roll dialog with
+`spec.cast` set. The board used to show a `Cast` that only spent the slot beside
+a die that only rolled, and players couldn't tell which one cast the spell. Now
+the dialog leads with the slot levels as visible buttons (upcasting is a choice
+you see, not a dropdown you find), and the first roll — or a `Cast` button when
+there is nothing to roll — commits: slot spent, concentration set, turn marked.
+Later rolls in that dialog are free re-rolls, and closing it before rolling costs
+nothing. `castingSlots` (`rules.ts`) lists ordinary and pact slots alike. The
+sheet's own die still opens the dialog without `cast`: it rolls and never spends.
 
 ## Three interaction verbs, and no fourth
 
@@ -1015,7 +1020,8 @@ to rule on them. The order is now **target first, then dice**:
 - **A diceless cast still crosses the wire** — the `cast` stage. Hideous
   Laughter rolls nothing on the caster's side, so the dialog (rollable now
   means "dice, or a save to announce" — `rollableSpell`) offers **Announce
-  cast**: disabled until aimed, then one button sends the label + DC +
+  cast** (just **Cast** from the board, which may go ahead un-aimed and holds
+  the report until a target is picked): one button sends the label + DC +
   targets, and the card renders it with no total (the save chip is the
   number). Re-announcing is numbered like any re-roll.
 - **The target is remembered** (`lastTargetId`, local to the browser), so a

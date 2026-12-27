@@ -1009,6 +1009,7 @@ const scenarios = {
       [],
       // Bless stands in for Cure Wounds as a rollable heal.
       (f) => {
+        f.spells.First[0].prepared = true;
         f.spells.First[0].mechanics = {
           level: 1,
           resolution: { kind: "auto" },
@@ -1074,7 +1075,7 @@ const scenarios = {
 
     // Healing routed through the DM: healer reports, DM approves, recipient applies.
     await setHp(player.page, 20);
-    await healer.page.click('[aria-label="Roll Bless"]');
+    await healer.page.click('[aria-label="Cast Bless"]');
     await choose(healer.page, "Who you are healing", player.name);
     await healer.page.click("text=Roll Healing");
     const healed = Number(

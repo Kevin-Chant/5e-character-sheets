@@ -1,12 +1,6 @@
-import { CastingTime, LeveledSpellLevel } from "src/lib/data/data-definitions";
+import { CastingTime } from "src/lib/data/data-definitions";
 import { actionsForAbility } from "src/lib/mechanics/catalog";
-import {
-  availableSpellSlots,
-  classNameForId,
-  expendedPactSlots,
-  getPactSlotInfo,
-  isPreparedCaster,
-} from "src/lib/rules";
+import { castingSlots, classNameForId, isPreparedCaster } from "src/lib/rules";
 import {
   AbilityAction,
   ActionCost,
@@ -105,19 +99,6 @@ export function normalizeCastingTime(castingTime: string | undefined): {
   return { cost: "special", note: text };
 }
 
-// Pact slots are a separate fixed-level pool, checked in addition to ordinary
-// slots of the same level.
-function hasSlotFor(character: Character, level: number): boolean {
-  if (level === 0) return true;
-  if (availableSpellSlots(character, level as LeveledSpellLevel) > 0) {
-    return true;
-  }
-  const pact = getPactSlotInfo(character);
-  const pactLevel = character.pactSlots?.levelOverride ?? pact.level;
-  const pactTotal = character.pactSlots?.totalOverride ?? pact.total;
-  return pactLevel >= level && pactTotal - expendedPactSlots(character) > 0;
-}
-
 // Prepared casters cast from today's prepared list; known casters cast their
 // whole repertoire. Cantrips are always available. An unprepared spell dims
 // rather than disappearing, so the board doesn't look broken/empty.
@@ -158,7 +139,7 @@ export function turnActions(character: Character): TurnAction[] {
       const prepared = isPrepared(character, spell, level);
       const unavailableReason = !prepared
         ? "Not prepared"
-        : !hasSlotFor(character, level)
+        : level > 0 && castingSlots(character, level).length === 0
           ? "No slot left"
           : undefined;
       actions.push({

@@ -23,6 +23,7 @@ import {
   FIELD,
   HIT_DICE,
   HitDie,
+  LEVELED_SPELL_LEVELS,
   OfficialClass,
   Operation,
   PB,
@@ -960,6 +961,37 @@ export function availableSpellSlots(
     totalSpellSlots(character, slotLevel) -
     expendedSpellSlots(character, slotLevel)
   );
+}
+
+export interface CastingSlot {
+  level: LeveledSpellLevel;
+  remaining: number;
+  // A warlock's pact slot, counted apart from the ordinary ones.
+  pact: boolean;
+}
+
+// Every kind of unspent slot that can carry a spell of `minLevel`, lowest first.
+export function castingSlots(
+  character: Character,
+  minLevel: number,
+): CastingSlot[] {
+  const slots = LEVELED_SPELL_LEVELS.map((level) => ({
+    level,
+    remaining: availableSpellSlots(character, level),
+    pact: false,
+  }));
+  const pact = getPactSlotInfo(character);
+  slots.push({
+    level: (character.pactSlots?.levelOverride ??
+      pact.level) as LeveledSpellLevel,
+    remaining:
+      (character.pactSlots?.totalOverride ?? pact.total) -
+      expendedPactSlots(character),
+    pact: true,
+  });
+  return slots
+    .filter((slot) => slot.level >= minLevel && slot.remaining > 0)
+    .sort((a, b) => a.level - b.level);
 }
 
 // Classes that prepare spells daily from their full list (vs. known casters with

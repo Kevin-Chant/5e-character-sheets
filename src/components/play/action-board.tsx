@@ -1,13 +1,9 @@
 import classNames from "classnames";
 import { useState } from "react";
 import { FaChevronDown } from "react-icons/fa6";
-import { LeveledSpellLevel } from "src/lib/data/data-definitions";
 import { useLoadedCharacter } from "src/lib/hooks/use-character";
-import { useEncounter } from "src/lib/hooks/use-encounter";
-import { resolveEffects } from "src/lib/mechanics/resolve";
+import { useRoller } from "src/lib/hooks/use-roller";
 import { Spell } from "src/lib/types";
-import { availableSpellSlots } from "src/lib/rules";
-import { rollableSpell } from "src/lib/attack-roll";
 import {
   calculateCustomFormula,
   formatCustomFormulaWithDamage,
@@ -128,15 +124,26 @@ function BoardRow({ action, turn }: { action: TurnAction; turn: PlayTurn }) {
       </div>
       <div
         className="action-row-control"
-        onClick={() => turn.markSpent(action.cost)}
+        // A spell marks the turn when it's cast, not when its dialog opens.
+        onClick={
+          action.kind === "spell"
+            ? undefined
+            : () => turn.markSpent(action.cost)
+        }
       >
-        <ActionControl action={action} />
+        <ActionControl action={action} turn={turn} />
       </div>
     </div>
   );
 }
 
-function ActionControl({ action }: { action: TurnAction }) {
+function ActionControl({
+  action,
+  turn,
+}: {
+  action: TurnAction;
+  turn: PlayTurn;
+}) {
   const { character } = useLoadedCharacter();
 
   if (action.kind === "attack") {
@@ -157,25 +164,12 @@ function ActionControl({ action }: { action: TurnAction }) {
   }
 
   if (action.kind === "spell") {
-    const { spell } = action;
-    const cast = action.level > 0 && (
-      <CastButton level={action.level as LeveledSpellLevel} spell={spell} />
-    );
-    const rollable = rollableSpell(spell);
-    if (!rollable) return <>{cast}</>;
     return (
-      <>
-        {cast}
-        <RollButton
-          label={spell.info.title}
-          toHit={
-            spell.mechanics?.resolution?.kind === "attack"
-              ? getSpellAttackBonus(character, spell.spellcastingClass)
-              : undefined
-          }
-          spell={spell}
-        />
-      </>
+      <CastButton
+        spell={action.spell}
+        level={action.level}
+        onCast={() => turn.markSpent(action.cost)}
+      />
     );
   }
 
@@ -188,44 +182,39 @@ function ActionControl({ action }: { action: TurnAction }) {
   );
 }
 
-// Spends the slot explicitly; the roll dialog only picks a level to scale by.
-// Disabled only when there's no slot at that level.
+// Opens the roll dialog, which picks the slot, rolls, and spends it.
 function CastButton({
-  level,
   spell,
+  level,
+  onCast,
 }: {
-  level: LeveledSpellLevel;
   spell: Spell;
+  level: number;
+  onCast: () => void;
 }) {
-  const { character, dispatch } = useLoadedCharacter();
-  const { self, concentrateOn, encounter } = useEncounter();
-  const remaining = availableSpellSlots(character, level);
+  const { character } = useLoadedCharacter();
+  const { openRoller } = useRoller();
+  const label = spell.info.title;
 
   return (
     <button
       type="button"
       className="cast-btn"
-      disabled={remaining <= 0}
-      title={
-        remaining > 0
-          ? `Spend a ${ordinal(level)}-level slot`
-          : `No ${ordinal(level)}-level slots left`
+      aria-label={`Cast ${label}`}
+      onClick={() =>
+        openRoller({
+          label,
+          spec: {
+            kind: "attack",
+            toHit:
+              spell.mechanics?.resolution?.kind === "attack"
+                ? getSpellAttackBonus(character, spell.spellcastingClass)
+                : undefined,
+            spell,
+            cast: { level, onCast },
+          },
+        })
       }
-      onClick={(e) => {
-        e.preventDefault();
-        const { updates } = resolveEffects([{ effect: "expendSlot" }], {
-          character,
-          chosenLevel: level,
-        });
-        updates.forEach((update) => dispatch(update));
-        // 5e rule: casting a concentration spell replaces whatever you were holding.
-        if (spell.concentration && self) {
-          concentrateOn(self.id, {
-            spell: spell.info.title,
-            startedRound: Math.max(1, encounter.round),
-          });
-        }
-      }}
     >
       Cast
     </button>

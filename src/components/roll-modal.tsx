@@ -31,10 +31,13 @@ import {
   slotDiceCount,
   spellExtrasForCast,
   spellSaveEffect,
+  spendCastingSlot,
   usesPoolState,
 } from "src/lib/attack-roll";
 import { spellHealingAtLevel } from "src/lib/spells/spell-scaling";
 import {
+  CastingSlot,
+  castingSlots,
   describeDeathSave,
   remainingHitDice,
   resolveDeathSave,
@@ -128,7 +131,11 @@ export default function RollModal() {
   // key={request.id} forces a remount so a second attack in a row doesn't
   // show the first one's result.
   return (
-    <Shell key={request.id} label={request.label} close={closeRoller}>
+    <Shell
+      key={request.id}
+      title={`${request.spec.kind === "attack" && request.spec.cast ? "Cast" : "Roll"}: ${request.label}`}
+      close={closeRoller}
+    >
       <RollBody request={request} character={character} />
     </Shell>
   );
@@ -160,7 +167,10 @@ function RollBody({
     return NO_CONTEXT;
   }, [spec]);
 
-  const isHealing = spec.kind === "attack" && !!spec.spell?.mechanics?.healing;
+  const attackSpell = spec.kind === "attack" ? spec.spell : undefined;
+  const cast = spec.kind === "attack" ? spec.cast : undefined;
+  const casting = useCasting(character, attackSpell, cast);
+  const isHealing = !!attackSpell?.mechanics?.healing;
   // A weapon/ability carries its own `save`; a spell's DC comes from spellSaveEffect.
   const saveEffect =
     spec.kind === "attack"
@@ -170,6 +180,25 @@ function RollBody({
   // up by spell title.
   const conditionGrant =
     spec.kind === "attack" ? spellConditionFor(spec.spell) : undefined;
+  const mechanics = attackSpell?.mechanics;
+  // Whether there's anything to roll; no-dice effects (Hideous Laughter) use
+  // the announce path below.
+  const hasRollableEffect =
+    spec.kind === "attack" &&
+    !!(
+      spec.damage ||
+      mechanics?.damage ||
+      mechanics?.damageTable ||
+      mechanics?.healing
+    );
+  // Nothing for the table to rule on (Misty Step): casting it is all there is.
+  const castOnly =
+    spec.kind === "attack" &&
+    !!cast &&
+    !hasRollableEffect &&
+    !saveEffect &&
+    !conditionGrant &&
+    spec.toHit === undefined;
   // Save/condition effects target a set (everyone in the blast); an attack
   // roll targets exactly one creature.
   const multiTarget =
@@ -179,7 +208,7 @@ function RollBody({
     (!!saveEffect || !!conditionGrant);
   const targeting = useTargeting(
     request.id,
-    spec.kind === "attack",
+    spec.kind === "attack" && !castOnly,
     multiTarget,
     // Self-targetable: healing, or a save-less condition (a buff).
     isHealing || (!!conditionGrant && !saveEffect),
@@ -191,17 +220,6 @@ function RollBody({
     !multiTarget && targetId
       ? targeting.targets.find((t) => t.id === targetId)
       : undefined;
-  const mechanics = spec.kind === "attack" ? spec.spell?.mechanics : undefined;
-  // Whether there's anything to roll; no-dice effects (Hideous Laughter) use
-  // the announce path below.
-  const hasRollableEffect =
-    spec.kind === "attack" &&
-    !!(
-      spec.damage ||
-      mechanics?.damage ||
-      mechanics?.damageTable ||
-      mechanics?.healing
-    );
 
   // The save DC/stat, formatted so the DM can rule without asking.
   const save = saveEffect
@@ -226,6 +244,16 @@ function RollBody({
 
   return (
     <>
+      {(cast || hasRollableEffect) && (
+        <SlotPicker
+          casting={casting}
+          spends={!!cast}
+          rolls={
+            hasRollableEffect ||
+            (spec.kind === "attack" && spec.toHit !== undefined)
+          }
+        />
+      )}
       {/* Target chosen before any dice, so to-hit and damage both arrive addressed. */}
       {targeting.enabled &&
         (multiTarget ? (
@@ -279,7 +307,7 @@ function RollBody({
           onRolled={(rolled) => report({ stage: "check", ...rolled }, false)}
         />
       )}
-      {spec.kind === "attack" && (
+      {spec.kind === "attack" && (!cast || casting.ready) && (
         <>
           {spec.toHit !== undefined && (
             <CheckControls
@@ -294,12 +322,13 @@ function RollBody({
                 setCritical(crit);
                 setExtraSets(explosions);
               }}
-              onRolled={(rolled) =>
+              onRolled={(rolled) => {
+                casting.commit();
                 report(
                   { stage: "toHit", label: request.label, ...rolled },
                   true,
-                )
-              }
+                );
+              }}
             />
           )}
           {saveEffect && (
@@ -315,11 +344,13 @@ function RollBody({
               {conditionGrant.note ? ` (${conditionGrant.note})` : ""}
             </p>
           )}
-          {hasRollableEffect || (!saveEffect && !conditionGrant) ? (
+          {hasRollableEffect || (!cast && !saveEffect && !conditionGrant) ? (
             <EffectControls
               character={character}
               damage={spec.damage}
               spell={spec.spell}
+              castLevel={casting.level}
+              noSlots={!casting.ready}
               save={saveEffect}
               context={context}
               target={targetParticipant}
@@ -327,7 +358,8 @@ function RollBody({
               titled={spec.toHit !== undefined || saveEffect !== undefined}
               critical={critical}
               extraSets={extraSets}
-              onRolled={({ castLevel, ...rolled }) =>
+              onRolled={({ castLevel, ...rolled }) => {
+                casting.commit();
                 report(
                   {
                     ...rolled,
@@ -338,8 +370,8 @@ function RollBody({
                     ...reportedCondition,
                   },
                   true,
-                )
-              }
+                );
+              }}
               // Only a to-hit roll can crit — a save-based spell never does, so
               // that variant gets no toggle.
               setCritical={
@@ -358,24 +390,29 @@ function RollBody({
             <CastAnnounce
               enabled={targeting.enabled}
               targeted={targeting.targeted}
-              onAnnounce={() =>
+              casts={!!cast && !casting.done}
+              onAnnounce={() => {
+                casting.commit();
+                if (castOnly) return;
                 report(
                   {
                     stage: "cast",
-                    label: request.label,
+                    label: casting.upcast
+                      ? `${request.label} (${ordinalSlot(casting.level)})`
+                      : request.label,
                     total: 0,
                     ...(save ? { save } : {}),
                     ...reportedCondition,
                   },
                   true,
-                )
-              }
+                );
+              }}
             />
           )}
           <VerdictLine exchangeId={request.id} />
           {targeting.enabled && (
             <p className="muted font-small">
-              {targetId
+              {targeting.targeted
                 ? "Your DM sees each roll as it lands — re-roll if you need to."
                 : "Pick a target and your DM sees these rolls as they land."}
             </p>
@@ -383,6 +420,139 @@ function RollBody({
         </>
       )}
     </>
+  );
+}
+
+const NO_SLOT = "none";
+const slotKey = (slot: CastingSlot) =>
+  `${slot.pact ? "pact" : "slot"}-${slot.level}`;
+
+// The slot a spell goes out at. When the dialog is casting (`cast` set),
+// `commit` pays for it once; every roll after that is a free re-roll.
+function useCasting(
+  character: Character,
+  spell: Spell | undefined,
+  cast: { level: number; onCast: () => void } | undefined,
+) {
+  const { dispatch } = useCharacter();
+  const { self, concentrateOn, encounter } = useEncounter();
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  // Frozen at the cast, since the slot it names may no longer be on offer.
+  const [paid, setPaid] = useState<{ slot?: CastingSlot } | null>(null);
+  const committed = useRef(false);
+
+  const baseLevel = cast?.level ?? spell?.mechanics?.level;
+  const leveled = !!baseLevel;
+  const slots = leveled ? castingSlots(character, baseLevel) : [];
+  const free = !!cast && picked === NO_SLOT;
+  const slot = paid
+    ? paid.slot
+    : free
+      ? undefined
+      : (slots.find((s) => slotKey(s) === picked) ?? slots[0]);
+  const level =
+    baseLevel === 0
+      ? totalLevel(character.class)
+      : (slot?.level ?? baseLevel ?? 1);
+
+  const commit = () => {
+    if (!cast || !spell || committed.current) return;
+    committed.current = true;
+    setPaid({ slot });
+    if (slot) dispatch(spendCastingSlot(character, slot));
+    // 5e: casting a concentration spell ends the one you were holding.
+    if (spell.concentration && self) {
+      concentrateOn(self.id, {
+        spell: spell.info.title,
+        startedRound: Math.max(1, encounter.round),
+      });
+    }
+    cast.onCast();
+  };
+
+  return {
+    leveled,
+    slots,
+    slot,
+    free,
+    pick: setPicked,
+    level,
+    upcast: leveled && level > baseLevel,
+    ready: !leveled || !!paid || free || !!slot,
+    done: !!paid,
+    commit,
+  };
+}
+
+function SlotPicker({
+  casting,
+  spends,
+  rolls,
+}: {
+  casting: ReturnType<typeof useCasting>;
+  spends: boolean;
+  // Whether a roll is what casts it, rather than a Cast button.
+  rolls: boolean;
+}) {
+  const { leveled, slots, slot, free, pick, done, ready } = casting;
+  if (done) {
+    return (
+      <p className="muted font-small" role="status">
+        {slot
+          ? `Cast — ${ordinalSlot(slot.level)}-level ${slot.pact ? "pact " : ""}slot spent. Re-rolls are free.`
+          : leveled
+            ? "Cast without spending a slot."
+            : "Cast."}
+      </p>
+    );
+  }
+  if (!leveled) return null;
+  if (!spends && slots.length === 0) return null;
+  const option = (
+    key: string,
+    selected: boolean,
+    label: string,
+    detail?: string,
+  ) => (
+    <button
+      key={key}
+      type="button"
+      className={classNames("slot-option", { selected })}
+      aria-pressed={selected}
+      onClick={() => pick(key)}
+    >
+      <b>{label}</b>
+      {detail && <span className="font-small">{detail}</span>}
+    </button>
+  );
+  return (
+    <div className="column slot-picker">
+      <p className="roll-section-title">Cast at level</p>
+      <div
+        className="row slot-options"
+        role="group"
+        aria-label="Cast at which slot level"
+      >
+        {slots.map((s) =>
+          option(
+            slotKey(s),
+            s === slot,
+            ordinalSlot(s.level),
+            `${s.remaining} ${s.pact ? "pact " : ""}left`,
+          ),
+        )}
+        {spends && option(NO_SLOT, free, "No slot", "free")}
+      </div>
+      {spends && (
+        <p className="muted font-small">
+          {free
+            ? "For rituals, items, and features that cast it for free."
+            : ready
+              ? `${rolls ? "Rolling casts it and spends" : "Casting spends"} one ${ordinalSlot(slot!.level)}-level slot.`
+              : "No slots left that can cast this."}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -691,35 +861,39 @@ export function ManualRollInput({
   );
 }
 
-// Announce-only button for no-dice effects; only enabled once targeted.
+// The button for no-dice effects. A cast can go ahead before it's targeted (the
+// report is held); a bare announcement waits for one.
 // Re-announcing is numbered like a re-roll, never blocked.
 function CastAnnounce({
   enabled,
   targeted,
+  casts,
   onAnnounce,
 }: {
   enabled: boolean;
   targeted: boolean;
+  casts: boolean;
   onAnnounce: () => void;
 }) {
   const [announced, setAnnounced] = useState(0);
   // Solo, or no DM to tell: the save DC above is the whole story.
-  if (!enabled) return null;
+  if (!enabled && !casts) return null;
   return (
     <div className="column roll-section">
       <button
         className="btn-primary roll-go"
-        disabled={!targeted}
+        disabled={!casts && !targeted}
         onClick={() => {
           onAnnounce();
           setAnnounced((n) => n + 1);
         }}
       >
-        {announced ? "Announce again" : "Announce cast"}
+        {casts ? "Cast" : announced ? "Announce again" : "Announce cast"}
       </button>
-      {announced > 0 ? (
+      {announced > 0 && targeted ? (
         <p className="muted font-small">Announced — your DM sees it.</p>
       ) : (
+        enabled &&
         !targeted && (
           <p className="muted font-small">Pick who it&apos;s aimed at first.</p>
         )
@@ -1099,6 +1273,8 @@ function EffectControls({
   character,
   damage,
   spell,
+  castLevel,
+  noSlots,
   save,
   context = NO_CONTEXT,
   target,
@@ -1119,6 +1295,9 @@ function EffectControls({
   // Target row — marks on it (Hex's d6) pay out here.
   target?: Participant;
   selfId?: string;
+  // Slot level, or character level for a cantrip.
+  castLevel: number;
+  noSlots: boolean;
   titled?: boolean;
   critical?: boolean;
   extraSets?: number;
@@ -1148,7 +1327,6 @@ function EffectControls({
   const isHealing = !!mechanics?.healing;
   const isCantrip = mechanics?.level === 0;
   const charLevel = totalLevel(character.class);
-  const [slotLevel, setSlotLevel] = useState<number | undefined>(undefined);
 
   // Extra-damage riders apply only to a weapon attack (a fixed `damage` map),
   // never to spell damage or healing.
@@ -1214,21 +1392,6 @@ function EffectControls({
     updates.forEach((u) => dispatch(u));
     setUsesSpent((prev) => new Set(prev).add(entry.source));
   };
-
-  // Only offer slot levels the character has unspent; empty for cantrips.
-  const availableLevels = useMemo(
-    () =>
-      !mechanics || isCantrip
-        ? []
-        : availableSlotLevels(character, mechanics.level),
-    [mechanics, isCantrip, character],
-  );
-  const noSlots = !!spell && !isCantrip && availableLevels.length === 0;
-  const castLevel = isCantrip
-    ? charLevel
-    : slotLevel !== undefined && availableLevels.includes(slotLevel)
-      ? slotLevel
-      : (availableLevels[0] ?? mechanics?.level ?? 1);
 
   const map: CustomFormulaWithDamage = useMemo(
     () => damageMapFor(spell, damage, castLevel),
@@ -1349,21 +1512,6 @@ function EffectControls({
     <div className="column roll-section">
       {titled && (
         <p className="roll-section-title">{isHealing ? "Healing" : "Damage"}</p>
-      )}
-      {/* span, not label: a label wrapping this Select forwards no click. */}
-      {spell && mechanics && !isCantrip && !noSlots && (
-        <span className="row roll-level-select">
-          Cast at:{" "}
-          <Select
-            label="Cast at which slot level"
-            value={String(castLevel)}
-            options={availableLevels.map((lvl) => ({
-              value: String(lvl),
-              label: `${ordinalSlot(lvl)} level`,
-            }))}
-            onChange={(value) => setSlotLevel(Number(value))}
-          />
-        </span>
       )}
       {noSlots && <p className="muted">No spell slots available.</p>}
       {isCantrip && (mechanics?.scaling || mechanics?.damageTable) && (
@@ -1941,16 +2089,16 @@ function FormulaControls({
 }
 
 function Shell({
-  label,
+  title,
   close,
   children,
-}: React.PropsWithChildren<{ label: string; close: () => void }>) {
+}: React.PropsWithChildren<{ title: string; close: () => void }>) {
   return (
     <div className="modal-container">
       <div className="modal-background" onClick={close} />
       <div className="modal-content roll-modal">
         <div className="row space-between modal-titlebar">
-          <b className="title font-large">Roll: {label}</b>
+          <b className="title font-large">{title}</b>
           <div className="modal-titlebar-buttons">
             <button
               className="icon-btn close"

@@ -973,26 +973,20 @@
   transform: rotate(180deg);
 }
 
-/* Spending the slot. Quieter than the roll button beside it — the die is the
-   consequential click, this is bookkeeping. */
 .cast-btn {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--arcane);
   border-radius: var(--radius);
   background: var(--surface);
-  color: var(--text-muted);
-  font-size: 0.8rem;
+  color: var(--arcane);
+  font-size: 0.85rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.cast-btn:hover:not(:disabled) {
-  border-color: var(--arcane);
-  color: var(--arcane);
-}
-
-.cast-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
+.cast-btn:hover {
+  background: var(--arcane);
+  color: var(--surface);
 }
 
 .action-standard {

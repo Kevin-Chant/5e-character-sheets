@@ -168,18 +168,19 @@ For an `attack` spec the modal renders:
   Successful save: 6") so nobody halves it by hand. A save-based attack also has
   no crit toggle, since there's no attack roll to crit.
 - **Damage / Healing** — from a fixed `damage` map, or a `spell`'s
-  `mechanics`. A `spell` adds a cast-level control: a slot-level `<select>`
-  (base…9th) for leveled spells, or an automatic character-level note for
+  `mechanics`. A `spell` adds a cast-level control: a row of slot-level
+  buttons at the top of the dialog for leveled spells, or an automatic character-level note for
   cantrips. The chosen level runs through `spellDamageAtLevel` /
   `spellHealingAtLevel` (see [`spell-scaling.md`](./spell-scaling.md)) to expand
   scaling before rolling. Healing spells (Cure Wounds, Heal) render a "Roll
   Healing" button and an "N HP" result instead of per-type damage.
 
-  The cast-level `<select>` lists **only levels the character has unspent slots
-  for** (`availableSpellSlots`), at or above the spell's base level; with none it
-  shows "No spell slots available" and disables rolling.
+  The slot buttons list **only levels the character has unspent slots for**
+  (`castingSlots`, pact slots included), at or above the spell's base level. Opened
+  from the play board (`spec.cast`), the first roll also spends the chosen slot —
+  see [`play-surface.md`](./play-surface.md); from the sheet it only scales the dice.
 
-A spell shows a die button when it has something the dialog can offer
+On the sheet, a spell shows a die button when it has something the dialog can offer
 (`rollableSpell`): damage, healing, a save resolution — a save with no dice
 opens on the DC and the announce path — or a **condition it applies**
 (`spells/spell-conditions.ts`; Bless rolls nothing and asks no save, but the

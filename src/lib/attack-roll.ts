@@ -1,8 +1,10 @@
 import {
   DamageType,
   DieOperation,
+  FIELD,
   LeveledSpellLevel,
 } from "src/lib/data/data-definitions";
+import { charPath, updateAt } from "src/lib/cursor";
 import {
   Character,
   CustomFormulaWithDamage,
@@ -35,7 +37,12 @@ import {
   needsOptIn,
   riderEligibility,
 } from "src/lib/mechanics/conditions";
-import { availableSpellSlots } from "src/lib/rules";
+import {
+  availableSpellSlots,
+  CastingSlot,
+  expendedPactSlots,
+  expendedSpellSlots,
+} from "src/lib/rules";
 import { abilityRemainingUses } from "src/lib/mechanics/resolve";
 import { spellDamageAtLevel } from "src/lib/spells/spell-scaling";
 
@@ -185,6 +192,18 @@ export function rollableSpell(spell: Spell): boolean {
   if (m && (m.damage || m.damageTable || m.healing)) return true;
   if (m?.resolution?.kind === "save") return true;
   return !!spellConditionFor(spell);
+}
+
+export function spendCastingSlot(character: Character, slot: CastingSlot) {
+  return slot.pact
+    ? updateAt(
+        charPath(FIELD.pactSlots).k("expended"),
+        expendedPactSlots(character) + 1,
+      )
+    : updateAt(
+        charPath(FIELD.spellSlots).k(slot.level).k("expended"),
+        expendedSpellSlots(character, slot.level) + 1,
+      );
 }
 
 // Builds a `SaveEffect` from a spell's `resolution: {kind: "save"}`.

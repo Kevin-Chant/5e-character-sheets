@@ -124,10 +124,31 @@
   text-align: center;
   min-width: min(90vw, 320px);
 }
-.roll-level-select {
+.slot-picker {
   align-items: center;
   gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.slot-options {
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 0.4rem;
+}
+.slot-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 4rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+.slot-option.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
 }
 .roll-formula {
   font-size: 1.1rem;

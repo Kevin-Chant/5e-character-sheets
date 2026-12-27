@@ -44,6 +44,9 @@ export type RollSpec =
       damage?: CustomFormulaWithDamage;
       spell?: Spell;
       attack?: Attack;
+      // Set when the dialog is casting the spell, not just rolling its dice:
+      // the first roll spends the slot. `level` is the spell's own level.
+      cast?: { level: number; onCast: () => void };
     };
 
 export interface RollRequest {
