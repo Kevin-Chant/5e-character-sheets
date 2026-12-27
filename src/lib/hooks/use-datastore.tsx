@@ -3,6 +3,7 @@ import { Character, ImportHint } from "src/lib/types";
 import { UUID } from "crypto";
 import { useDatastoreSelector } from "./use-datastore-selector";
 import { fileUnder, Folders, renameFolder } from "src/lib/folders";
+import { followFolderRename } from "src/lib/play/session-memory";
 import { missingProvider } from "src/lib/missing-provider";
 
 interface DatastoreContextData {
@@ -166,17 +167,23 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
     });
   };
 
-  const changeFolders = (change: (current: Folders) => Folders) => {
+  const changeFolders = (
+    change: (current: Folders) => Folders,
+    onSaved?: () => void,
+  ) => {
     if (!datastore?.updateFolders) return;
     setFolders(change);
-    datastore.updateFolders(change).catch((error) => {
-      console.error("Failed to save folders", error);
-      setFolders(datastore.listFolders?.() ?? {});
-      alert(
-        "Couldn't save your folders. Check your connection and try again — " +
-          "the characters themselves are fine.",
-      );
-    });
+    datastore
+      .updateFolders(change)
+      .then(onSaved)
+      .catch((error) => {
+        console.error("Failed to save folders", error);
+        setFolders(datastore.listFolders?.() ?? {});
+        alert(
+          "Couldn't save your folders. Check your connection and try again — " +
+            "the characters themselves are fine.",
+        );
+      });
   };
 
   useEffect(() => {
@@ -236,8 +243,17 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
       folders,
       moveToFolder: (uuids: UUID[], name?: string) =>
         changeFolders((current) => fileUnder(current, uuids, name)),
-      renameFolder: (from: string, to: string) =>
-        changeFolders((current) => renameFolder(current, from, to)),
+      renameFolder: (from: string, to: string) => {
+        const member = (Object.keys(folders) as UUID[]).find(
+          (uuid) => folders[uuid] === from,
+        );
+        // Read back off a member: merging takes the other folder's spelling.
+        const renamed = member && renameFolder(folders, from, to)[member];
+        changeFolders(
+          (current) => renameFolder(current, from, to),
+          () => renamed && followFolderRename(from, renamed),
+        );
+      },
       unsynced,
       debounceWait: datastore?.debounceWait || 1000,
       loadError,

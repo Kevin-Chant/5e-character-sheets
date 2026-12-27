@@ -25,6 +25,8 @@ export interface SessionMemory {
   // Local-only label so a DM running two campaigns can tell the rows apart;
   // never crosses the wire.
   title?: string;
+  // The character folder a DM runs this table from. Local-only, like `title`.
+  folder?: string;
 }
 
 // Larger than per-character REMEMBERED_SESSIONS: a DM's list spans every
@@ -73,6 +75,16 @@ export function rememberSessionLocally(entry: SessionMemory) {
   writeLocalStorage(
     SESSION_MEMORY_KEY,
     recordSession(readSessionMemory(), entry),
+  );
+}
+
+// Keeps tables attached to a folder that has been renamed.
+export function followFolderRename(from: string, to: string) {
+  writeLocalStorage(
+    SESSION_MEMORY_KEY,
+    readSessionMemory().map((s) =>
+      s.folder === from ? { ...s, folder: to } : s,
+    ),
   );
 }
 

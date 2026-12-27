@@ -2,14 +2,15 @@
 import { UUID } from "crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  REMEMBERED_LOCAL_SESSIONS,
+  SessionMemory,
   dropSession,
+  followFolderRename,
   forgetSessionLocally,
   readSessionMemory,
   recordSession,
   rememberSessionLocally,
-  REMEMBERED_LOCAL_SESSIONS,
   sessionMemoryFor,
-  SessionMemory,
 } from "./session-memory";
 
 const CODE = "3f8a91c2-7d14-4a9b-9c02-5e8f1b6a4d33";
@@ -98,5 +99,19 @@ describe("stored memory", () => {
       JSON.stringify([{ nope: true }, { code: CODE, lastJoined: 1 }]),
     );
     expect(readSessionMemory().map((s) => s.code)).toEqual([CODE]);
+  });
+});
+
+describe("a table's folder", () => {
+  it("follows a rename, and only for tables that were in it", () => {
+    window.localStorage.clear();
+    const [a, b] = ["a", "b"].map(
+      (c) => c.repeat(8) + "-1111-4111-8111-111111111111",
+    );
+    rememberSessionLocally({ code: a, lastJoined: 1, folder: "Strahd" });
+    rememberSessionLocally({ code: b, lastJoined: 2, folder: "Heist" });
+    followFolderRename("Strahd", "Barovia");
+    expect(sessionMemoryFor(a)?.folder).toBe("Barovia");
+    expect(sessionMemoryFor(b)?.folder).toBe("Heist");
   });
 });

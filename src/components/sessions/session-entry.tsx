@@ -42,6 +42,7 @@ export default function SessionEntry({ mode, code }: SessionEntryProps) {
       ? {
           seat: "dm",
           broughtUuids: selection.bring.map((c) => c.uuid),
+          ...(mode === "host" ? { folder: selection.folder } : {}),
           ...(selection.tableName ? { title: selection.tableName } : {}),
         }
       : {

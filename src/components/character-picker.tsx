@@ -20,7 +20,7 @@ import { useCharacter } from "src/lib/hooks/use-character";
 import { useCharacterBuilder } from "src/lib/hooks/use-character-builder";
 import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useSharingSessions } from "src/lib/hooks/use-sharing-session";
-import { groupByFolder, NO_FOLDER_LABEL } from "src/lib/folders";
+import { folderNames, NO_FOLDER_LABEL } from "src/lib/folders";
 import { formatClass } from "src/lib/utils";
 
 // Landing gallery shown when a datastore is selected but no character is open.
@@ -172,7 +172,7 @@ function FilingBar({
 }) {
   const { characters, folders, moveToFolder } = useDatastore();
   const [newName, setNewName] = useState<string | undefined>();
-  const names = groupByFolder(characters, folders).flatMap((g) => g.name ?? []);
+  const names = folderNames(characters, folders);
 
   const file = (name?: string) => {
     moveToFolder(selected, name);

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultCharacter } from "src/lib/data/default-data";
 import { Character } from "src/lib/types";
 import {
+  attachedFolder,
   fileUnder,
   Folders,
   groupByFolder,
@@ -56,5 +57,15 @@ describe("filing", () => {
       "B",
     ]);
     expect(renameFolder(folders, "A", "  ")).toBe(folders);
+  });
+});
+
+describe("a game's folder", () => {
+  it("lapses once the folder is gone, instead of hiding every sheet", () => {
+    const folders = { [id(1)]: "Strahd", [id(9)]: "Gone" } as Folders;
+    const sheets = [sheet(1, "Ireena")];
+    expect(attachedFolder(sheets, folders, "Strahd")).toBe("Strahd");
+    expect(attachedFolder(sheets, folders, "Gone")).toBeUndefined();
+    expect(attachedFolder(sheets, folders)).toBeUndefined();
   });
 });

@@ -3,9 +3,11 @@ import { FaGoogleDrive, FaLaptop } from "react-icons/fa6";
 import { Link, useLocation } from "react-router-dom";
 import LocalDatastore from "src/datastores/local-datastore";
 import FolderGroups from "src/components/folder-groups";
+import FolderSelect from "src/components/folder-select";
 import Spinner from "src/components/spinner";
 import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useDatastoreSelector } from "src/lib/hooks/use-datastore-selector";
+import { attachedFolder, folderNames } from "src/lib/folders";
 import { readLastDatastore, writeLastDatastore } from "src/lib/last-datastore";
 import {
   lastPlayedCharacter,
@@ -32,6 +34,8 @@ export interface LobbySelection {
   displayName?: string;
   // The DM's own label for this table, for their rejoin list. Optional.
   tableName?: string;
+  // The character folder this table is run from. Hosting only.
+  folder?: string;
   // Whether this browser is running the table. Reported rather than inferred:
   // a DM who brought no sheets and a player who brought none look identical
   // from the outside, and the difference is what the next rejoin depends on.
@@ -106,7 +110,7 @@ export default function SessionLobby({
   onConfirm,
 }: SessionLobbyProps) {
   const { datastore, setDatastore } = useDatastoreSelector();
-  const { characters, characterLoading } = useDatastore();
+  const { characters, folders, characterLoading } = useDatastore();
   const location = useLocation();
 
   // Read once: a localStorage read whose answer can't change while open.
@@ -129,7 +133,14 @@ export default function SessionLobby({
   const [tableName, setTableName] = useState(remembered?.title ?? "");
 
   const playAs = characters.find((c) => c.uuid === playAsUuid);
-  const selected = characters.filter((c) => broughtUuids.includes(c.uuid));
+  const [folderChoice, setFolder] = useState(remembered?.folder);
+  const folder = hosting
+    ? attachedFolder(characters, folders, folderChoice)
+    : undefined;
+  const offered = folder
+    ? characters.filter((c) => folders[c.uuid] === folder)
+    : characters;
+  const selected = offered.filter((c) => broughtUuids.includes(c.uuid));
   // Prefilled sheets missing from this datastore (deleted, different Drive
   // account) are dropped silently rather than counted.
   const prefilled = !!remembered && (!!playAs || selected.length > 0);
@@ -260,6 +271,37 @@ export default function SessionLobby({
     );
   }
 
+  const sheetList = (group: Character[]) => (
+    <ul className="lobby-characters">
+      {group.map((entry) => {
+        const chosen = hosting
+          ? broughtUuids.includes(entry.uuid)
+          : playAsUuid === entry.uuid;
+        return (
+          <li key={entry.uuid}>
+            <label className={chosen ? "chosen" : undefined}>
+              <input
+                type={hosting ? "checkbox" : "radio"}
+                name="lobby-character"
+                checked={chosen}
+                onChange={() =>
+                  hosting
+                    ? setBroughtUuids((current) =>
+                        current.includes(entry.uuid)
+                          ? current.filter((uuid) => uuid !== entry.uuid)
+                          : [...current, entry.uuid],
+                      )
+                    : setPlayAsUuid(chosen ? undefined : entry.uuid)
+                }
+              />
+              <span className="lobby-character-name">{entry.name}</span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <div className="lobby">
       <h2>{heading}</h2>
@@ -293,48 +335,28 @@ export default function SessionLobby({
         </p>
       )}
 
+      {hosting && folderNames(characters, folders).length > 0 && (
+        <div className="lobby-name">
+          <span className="text-muted">Show sheets from</span>
+          <FolderSelect value={folder} onChange={setFolder} />
+        </div>
+      )}
+
       <div className="lobby-sheets">
-        <FolderGroups
-          characters={characters}
-          pinned={(entry) =>
-            hosting
-              ? broughtUuids.includes(entry.uuid)
-              : playAsUuid === entry.uuid
-          }
-        >
-          {(group) => (
-            <ul className="lobby-characters">
-              {group.map((entry) => {
-                const chosen = hosting
-                  ? broughtUuids.includes(entry.uuid)
-                  : playAsUuid === entry.uuid;
-                return (
-                  <li key={entry.uuid}>
-                    <label className={chosen ? "chosen" : undefined}>
-                      <input
-                        type={hosting ? "checkbox" : "radio"}
-                        name="lobby-character"
-                        checked={chosen}
-                        onChange={() =>
-                          hosting
-                            ? setBroughtUuids((current) =>
-                                current.includes(entry.uuid)
-                                  ? current.filter(
-                                      (uuid) => uuid !== entry.uuid,
-                                    )
-                                  : [...current, entry.uuid],
-                              )
-                            : setPlayAsUuid(chosen ? undefined : entry.uuid)
-                        }
-                      />
-                      <span className="lobby-character-name">{entry.name}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </FolderGroups>
+        {folder ? (
+          sheetList(offered)
+        ) : (
+          <FolderGroups
+            characters={characters}
+            pinned={(entry) =>
+              hosting
+                ? broughtUuids.includes(entry.uuid)
+                : playAsUuid === entry.uuid
+            }
+          >
+            {sheetList}
+          </FolderGroups>
+        )}
       </div>
 
       {hosting && <TableNameField value={tableName} onChange={setTableName} />}
@@ -361,7 +383,8 @@ export default function SessionLobby({
               hosting
                 ? {
                     bring: selected,
-                    tableName: tableName.trim(),
+                    tableName: tableName.trim() || folder,
+                    folder,
                     runningTable: true,
                   }
                 : {

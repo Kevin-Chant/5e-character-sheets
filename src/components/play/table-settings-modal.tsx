@@ -2,9 +2,12 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaCopy } from "react-icons/fa6";
 import { copyToClipboard } from "src/lib/browser";
+import { folderNames } from "src/lib/folders";
+import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useEncounter } from "src/lib/hooks/use-encounter";
 import { useSettings } from "src/lib/hooks/use-settings";
 import { inviteLink } from "src/lib/play/session";
+import FolderSelect from "src/components/folder-select";
 import Modal from "src/components/modal";
 import Select from "src/components/select";
 import TablePolicyFields from "./table-policy-fields";
@@ -15,11 +18,16 @@ import TablePolicyFields from "./table-policy-fields";
 // live in Settings.
 export default function TableSettingsModal({
   onClose,
+  folder,
+  onFolder,
 }: {
   onClose: () => void;
+  folder?: string;
+  onFolder: (folder?: string) => void;
 }) {
   const navigate = useNavigate();
   const { settings } = useSettings();
+  const { characters, folders } = useDatastore();
   const {
     encounter,
     clientId,
@@ -68,6 +76,17 @@ export default function TableSettingsModal({
               if the link won&apos;t travel.
             </p>
             <InviteRow code={sessionCode} />
+          </section>
+        )}
+
+        {connected && folderNames(characters, folders).length > 0 && (
+          <section className="settings-section">
+            <h3 className="settings-section-title">Folder</h3>
+            <p className="settings-description">
+              &ldquo;Add from your sheets&rdquo; offers only this folder. Nobody
+              else sees which one it is.
+            </p>
+            <FolderSelect value={folder} onChange={onFolder} />
           </section>
         )}
 

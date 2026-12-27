@@ -38,9 +38,17 @@ import {
   RollVerdict,
 } from "src/lib/play/reports";
 import { playPathFor } from "src/lib/play/rejoin";
+import {
+  rememberSessionLocally,
+  sessionMemoryFor,
+} from "src/lib/play/session-memory";
 import { inviteLink } from "src/lib/play/session";
 import { readLastDatastore } from "src/lib/last-datastore";
-import { groupByFolder, NO_FOLDER_LABEL } from "src/lib/folders";
+import {
+  attachedFolder,
+  groupByFolder,
+  NO_FOLDER_LABEL,
+} from "src/lib/folders";
 import { formatClass } from "src/lib/utils";
 import {
   LIVENESS_LABEL,
@@ -90,6 +98,10 @@ export default function DmBoard() {
   } = useTableTalk();
 
   const [tableSettingsOpen, setTableSettingsOpen] = useState(false);
+  const [gameFolder, setGameFolder] = useState<string | undefined>();
+  useEffect(() => {
+    setGameFolder(sessionCode && sessionMemoryFor(sessionCode)?.folder);
+  }, [sessionCode]);
   // Pending concentration checks: participant id → save DC. Local UI state.
   const [conChecks, setConChecks] = useState<Record<string, number>>({});
 
@@ -352,7 +364,7 @@ export default function DmBoard() {
               addCombatant(name, initiative, opts)
             }
           />
-          <AddFromSheets />
+          <AddFromSheets folder={gameFolder} />
           {fallen.length > 0 && (
             <button
               type="button"
@@ -375,7 +387,19 @@ export default function DmBoard() {
         </button>
       </div>
       {tableSettingsOpen && (
-        <TableSettingsModal onClose={() => setTableSettingsOpen(false)} />
+        <TableSettingsModal
+          onClose={() => setTableSettingsOpen(false)}
+          folder={gameFolder}
+          onFolder={(folder) => {
+            if (!sessionCode) return;
+            rememberSessionLocally({
+              code: sessionCode,
+              lastJoined: Date.now(),
+              folder,
+            });
+            setGameFolder(folder);
+          }}
+        />
       )}
     </div>
   );
@@ -994,7 +1018,7 @@ function AddCombatants({
 
 // Sheets already in the order are left out rather than disabled: a sheet is
 // one row, and bringing it again would reset its HP to the stored copy's.
-function AddFromSheets() {
+function AddFromSheets({ folder }: { folder?: string }) {
   const { encounter, bringCharacters, sessionCode } = useEncounter();
   const { characters, folders } = useDatastore();
   const { datastore } = useDatastoreSelector();
@@ -1013,7 +1037,10 @@ function AddFromSheets() {
   if (characters.length === 0) return null;
 
   const seated = new Set(encounter.participants.map((p) => p.characterUuid));
-  const available = characters.filter((c) => !seated.has(c.uuid));
+  const attached = attachedFolder(characters, folders, folder);
+  const available = characters.filter(
+    (c) => !seated.has(c.uuid) && (!attached || folders[c.uuid] === attached),
+  );
   return (
     <Select
       label="Add one of your sheets"
@@ -1022,7 +1049,9 @@ function AddFromSheets() {
       disabled={available.length === 0}
       title={
         available.length === 0
-          ? "All of your sheets are already here"
+          ? attached
+            ? `Everyone in ${attached} is already here`
+            : "All of your sheets are already here"
           : undefined
       }
       options={groupByFolder(available, folders).flatMap((group) =>

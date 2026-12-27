@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { UUID } from "crypto";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SessionLobby from "src/components/sessions/session-lobby";
@@ -9,6 +9,8 @@ import { DatastoreContext } from "src/lib/hooks/use-datastore";
 import { DatastoreSelectorContext } from "src/lib/hooks/use-datastore-selector";
 import { aCharacter } from "src/lib/fixtures/render-with-character";
 import { rememberSessionLocally } from "src/lib/play/session-memory";
+import { Folders } from "src/lib/folders";
+import { chooseOption } from "src/lib/fixtures/select-testing";
 import { Character } from "src/lib/types";
 
 // The lobby is where the personas actually diverge — same route, three
@@ -28,6 +30,7 @@ function renderLobby({
   mode = "join" as "host" | "join",
   code = CODE as string | undefined,
   characters = [BRAKKA, NADIA],
+  folders = {} as Folders,
   withDatastore = true,
   onConfirm = vi.fn(),
 } = {}) {
@@ -40,7 +43,7 @@ function renderLobby({
         }}
       >
         <DatastoreContext.Provider
-          value={{ characters, folders: {}, characterLoading: false } as never}
+          value={{ characters, folders, characterLoading: false } as never}
         >
           <SessionLobby
             mode={mode}
@@ -132,5 +135,33 @@ describe("the lobby", () => {
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ runningTable: true }),
     );
+  });
+
+  it("attaches a new table to a folder, offering and bringing only its sheets", async () => {
+    const { onConfirm } = renderLobby({
+      mode: "host",
+      code: undefined,
+      folders: { [BRAKKA.uuid]: "Strahd" } as Folders,
+    });
+    // Ticked first, then hidden by the choice: it must not come along unseen.
+    fireEvent.click(screen.getByLabelText("Nadia"));
+    await chooseOption("Which folder this game uses", "Strahd");
+    expect(screen.queryByText("Nadia")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Brakka"));
+    fireEvent.click(screen.getByRole("button", { name: "Start with 1 sheet" }));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bring: [BRAKKA],
+        folder: "Strahd",
+        tableName: "Strahd",
+      }),
+    );
+  });
+
+  it("asks a joining player nothing about folders", () => {
+    renderLobby({ folders: { [BRAKKA.uuid]: "Strahd" } as Folders });
+    expect(screen.queryByLabelText("Which folder this game uses")).toBeNull();
+    expect(screen.getByText("Nadia")).toBeInTheDocument();
   });
 });

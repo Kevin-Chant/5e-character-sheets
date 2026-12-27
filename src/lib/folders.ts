@@ -36,6 +36,25 @@ export function groupByFolder(
   return unfiled.length > 0 ? [...groups, { characters: unfiled }] : groups;
 }
 
+export function folderNames(
+  characters: Character[],
+  folders: Folders,
+): string[] {
+  return groupByFolder(characters, folders).flatMap((g) => g.name ?? []);
+}
+
+// The folder a game is attached to, if it still holds anything. One that was
+// emptied or renamed elsewhere counts as none, rather than hiding every sheet.
+export function attachedFolder(
+  characters: Character[],
+  folders: Folders,
+  name?: string,
+): string | undefined {
+  return name && characters.some((c) => folders[c.uuid] === name)
+    ? name
+    : undefined;
+}
+
 // "strahd" and "Strahd" are one folder, spelled the way it was first typed.
 function canonicalName(folders: Folders, name: string): string {
   const wanted = name.trim();
