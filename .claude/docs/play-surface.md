@@ -292,7 +292,10 @@ on a **new** code starts from `EMPTY_ENCOUNTER` when the stored one belongs to a
 session; reopening a code keeps what it has, because that _is_ walking back into
 the fight you left. The carve-out is prep: an encounter a DM built with no
 session open is theirs, so any local change made while disconnected clears the
-key, and hosting then keeps the six goblins they just lined up. A **reopening
+key, and hosting then keeps the six goblins they just lined up. **Only the
+hand-typed rows**, though: merely opening a sheet offline leaves a row for it,
+so a DM who browsed their characters used to open every new table onto all of
+them. The sheets at a new table are the ones ticked in the lobby. A **reopening
 host also adopts** the room's sync answer the way a joiner does (see
 `connection.ts`): an answer means the table is live without them, and their
 stored copy — possibly high-revision solo prep — must not win the document
@@ -754,6 +757,10 @@ Workflow pieces the mission ("multiple combats, DM-orchestrated") forced:
   — a pack of identical monsters shares one roll in 5e, so "Goblin × 4, HP 7,
   init 12" makes numbered, already-tracked rows. A hand-typed combatant added
   without HP still gets it the moment the DM writes a maximum down ("Track").
+- **A sheet can arrive after the lobby.** "Add from your sheets" beside the add
+  form lists stored characters not already in the order and seats one through
+  the same `bringCharacters` the lobby uses. Mid-combat it rolls the sheet's
+  initiative, since a 0 would silently seat it last.
 - **Down and sweeping**: a tracked row at 0 HP dims with a struck name and a
   skull (`.dm-row.down`) but stays — it might be healed, it might be feigning.
   `clearFallen` (pure, in `encounter.ts`) removes every hand-typed combatant at

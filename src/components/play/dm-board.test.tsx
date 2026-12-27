@@ -3,8 +3,13 @@ import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
-import { chooseOption } from "src/lib/fixtures/select-testing";
-import { renderWithCharacter } from "src/lib/fixtures/render-with-character";
+import { chooseOption, optionLabels } from "src/lib/fixtures/select-testing";
+import {
+  aCharacter,
+  renderWithCharacter,
+} from "src/lib/fixtures/render-with-character";
+import { DatastoreContext } from "src/lib/hooks/use-datastore";
+import { UUID } from "crypto";
 import DmBoard from "./dm-board";
 
 // Pure pieces (`clearFallen`, ordering, `applyDamage`) are covered in
@@ -31,6 +36,37 @@ describe("the DM board", () => {
 
     await user.click(screen.getByRole("button", { name: "Use my defaults" }));
     expect(screen.getByText("Matching your defaults.")).toBeInTheDocument();
+  });
+
+  it("adds a stored sheet, and offers it again once removed", async () => {
+    const user = userEvent.setup();
+    const stored = ["Guard Captain", "Old Hag"].map((name, i) => ({
+      ...aCharacter(),
+      name,
+      uuid: `${i}1111111-2222-3333-4444-555555555555` as UUID,
+      currHp: 9,
+    }));
+    renderWithCharacter(
+      <DatastoreContext.Provider
+        value={{ characters: stored, characterLoading: false } as never}
+      >
+        <DmBoard />
+      </DatastoreContext.Provider>,
+      { editMode: false },
+    );
+
+    await chooseOption("Add one of your sheets", /Guard Captain/, user);
+    expect(
+      screen.getByLabelText("Set Guard Captain hit points directly"),
+    ).toHaveTextContent(/^9/);
+
+    expect(await optionLabels("Add one of your sheets", user)).toEqual([
+      expect.stringContaining("Old Hag"),
+    ]);
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByLabelText("Remove Guard Captain"));
+    expect(await optionLabels("Add one of your sheets", user)).toHaveLength(2);
   });
 
   it("adds a numbered pack of tracked monsters in one submit", async () => {

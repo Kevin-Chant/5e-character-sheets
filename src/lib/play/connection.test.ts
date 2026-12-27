@@ -1,3 +1,4 @@
+import { UUID } from "crypto";
 import { describe, expect, it } from "vitest";
 import {
   adoptsResponse,
@@ -183,6 +184,27 @@ describe("what a table opens with", () => {
         DEFAULTS,
       ),
     ).toBe(fight);
+  });
+
+  it("leaves behind the sheets this browser happened to open", () => {
+    const sheet = (id: string) => ({
+      ...fight.participants[0],
+      id: `self:${id}`,
+      name: id,
+      characterUuid: id as UUID,
+    });
+    const names = (participants: Encounter["participants"]) =>
+      encounterForTable(
+        { ...fight, participants },
+        undefined,
+        { kind: "host", reopening: false },
+        DEFAULTS,
+      ).participants.map((p) => p.name);
+
+    expect(
+      names([sheet("Brakka"), fight.participants[0], sheet("Nadia")]),
+    ).toEqual(["Goblin"]);
+    expect(names([sheet("Brakka"), sheet("Nadia")])).toEqual([]);
   });
 
   it("keeps it when reopening the table it came from", () => {

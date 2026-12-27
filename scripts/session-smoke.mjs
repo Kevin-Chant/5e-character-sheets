@@ -1256,6 +1256,38 @@ const scenarios = {
     return [dm, player];
   },
 
+  // Sheets opened before hosting stay out of the new table; the board's picker
+  // is how one gets in afterwards.
+  async bank(browser) {
+    const dm = await openClient(browser, "martial-fighter", "dm", [
+      "full-caster-wizard",
+      "multiclass",
+    ]);
+    const player = await openClient(browser, "full-caster-wizard", "player");
+
+    await dm.page.goto(`${BASE}/sheet/${dm.character.uuid}`);
+    await until(
+      dm.page,
+      "the opened sheet to leave a local row",
+      () =>
+        JSON.parse(localStorage.getItem("dndcharactersheets_encounter") ?? "{}")
+          .participants?.length === 1,
+    );
+    await dm.page.goto(BASE);
+
+    const code = await startGame(dm);
+    await untilVisible(dm.page, ".dm-empty");
+    check("a new table starts empty", await roster(dm.page), []);
+
+    await joinGame(player, code);
+    await choose(dm.page, "Add one of your sheets", dm.name);
+    await untilRoster(dm.page, [dm.name]);
+    await untilRoster(player.page, [dm.name]);
+    check("a sheet added from the board reaches the table", true, true);
+
+    return [dm, player];
+  },
+
   // A DM stepping off the board to read a sheet and back. Their open sheet is
   // a document they are consulting, not a seat at their own table.
   async dmsheet(browser) {

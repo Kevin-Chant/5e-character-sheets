@@ -207,6 +207,7 @@ export interface EncounterContextData {
   leaveSession: () => void;
   // Adds characters to the order without opening them; vitals are a snapshot
   // until whoever owns the sheet opens it and takes the participant over.
+  // Mid-combat each one rolls initiative, so it lands in the turn order.
   bringCharacters: (characters: Character[]) => void;
   // Offer a brought sheet for pickup (or withdraw it). DM board only.
   setSheetOffered: (id: string, claimable: boolean) => void;
@@ -957,24 +958,28 @@ export function EncounterContextProvider(props: React.PropsWithChildren) {
       initiativeCalled,
       dismissInitiativeCall: () => setInitiativeCalled(false),
       claimSheet: session.requestSheet,
-      bringCharacters: (characters) =>
+      bringCharacters: (characters) => {
+        const rolls = characters.map(
+          (brought) => rollD20Check(initiativeModifierFor(brought)).total,
+        );
         update((current) =>
           characters.reduce(
-            (encounter, brought) =>
+            (encounter, brought, i) =>
               setVitals(
                 addParticipant(encounter, {
                   id: selfId(brought.uuid),
                   name: brought.name || "Unnamed",
                   characterUuid: brought.uuid,
                   ownerClientId: clientId,
-                  initiative: 0,
+                  initiative: isInCombat(current) ? rolls[i] : 0,
                 }),
                 selfId(brought.uuid),
                 characterVitals(brought),
               ),
             current,
           ),
-        ),
+        );
+      },
       lastSession,
       rememberedSessions: character?.playSessions ?? [],
       forgetRememberedSession: (code) =>

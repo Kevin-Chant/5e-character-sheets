@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import classNames from "classnames";
+import { Link } from "react-router-dom";
 import {
   FaCopy,
   FaEye,
@@ -10,6 +11,8 @@ import {
 } from "react-icons/fa6";
 import { copyToClipboard } from "src/lib/browser";
 import { conditionSummary } from "src/lib/play/condition-mechanics";
+import { useDatastore } from "src/lib/hooks/use-datastore";
+import { useDatastoreSelector } from "src/lib/hooks/use-datastore-selector";
 import { useDeferredNumber } from "src/lib/hooks/use-deferred-number";
 import { useEncounter } from "src/lib/hooks/use-encounter";
 import { useTableTalk } from "src/lib/hooks/use-table-talk";
@@ -34,12 +37,16 @@ import {
   RollReport,
   RollVerdict,
 } from "src/lib/play/reports";
+import { playPathFor } from "src/lib/play/rejoin";
 import { inviteLink } from "src/lib/play/session";
+import { readLastDatastore } from "src/lib/last-datastore";
+import { formatClass } from "src/lib/utils";
 import {
   LIVENESS_LABEL,
   LIVENESS_TITLE,
   participantLiveness,
 } from "src/lib/play/liveness";
+import Select from "src/components/select";
 import StepperInput from "src/components/stepper-input";
 import AskTheTable from "./ask-the-table";
 import ConditionsControl from "./conditions-control";
@@ -344,6 +351,7 @@ export default function DmBoard() {
               addCombatant(name, initiative, opts)
             }
           />
+          <AddFromSheets />
           {fallen.length > 0 && (
             <button
               type="button"
@@ -980,6 +988,52 @@ function AddCombatants({
         Add
       </button>
     </form>
+  );
+}
+
+// Sheets already in the order are left out rather than disabled: a sheet is
+// one row, and bringing it again would reset its HP to the stored copy's.
+function AddFromSheets() {
+  const { encounter, bringCharacters, sessionCode } = useEncounter();
+  const { characters } = useDatastore();
+  const { datastore } = useDatastoreSelector();
+
+  if (!datastore && readLastDatastore() === "drive") {
+    return (
+      <Link
+        className="button-link no-underline"
+        to="/auth"
+        state={{ returnTo: playPathFor(sessionCode) }}
+      >
+        Sign in to add your sheets
+      </Link>
+    );
+  }
+  if (characters.length === 0) return null;
+
+  const seated = new Set(encounter.participants.map((p) => p.characterUuid));
+  const available = characters.filter((c) => !seated.has(c.uuid));
+  return (
+    <Select
+      label="Add one of your sheets"
+      triggerLabel="Add from your sheets…"
+      value=""
+      disabled={available.length === 0}
+      title={
+        available.length === 0
+          ? "All of your sheets are already here"
+          : undefined
+      }
+      options={available.map((c) => ({
+        value: c.uuid,
+        label: c.name || "Unnamed",
+        hint: formatClass(c.class),
+      }))}
+      onChange={(uuid) => {
+        const chosen = available.find((c) => c.uuid === uuid);
+        if (chosen) bringCharacters([chosen]);
+      }}
+    />
   );
 }
 

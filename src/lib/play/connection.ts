@@ -1,6 +1,7 @@
 import {
   EMPTY_ENCOUNTER,
   Encounter,
+  removeParticipant,
   TableDefaults,
   withTableDefaults,
 } from "src/lib/play/encounter";
@@ -117,7 +118,9 @@ export function adoptsResponse(
 // The stored encounter is per-browser while a code names a table; `belongsTo`
 // pairs them so a brand-new game doesn't open onto the previous one's fight.
 // Reopening a code keeps its encounter. An encounter with no `belongsTo`
-// (built while disconnected) is local prep and carries into a fresh host too.
+// (built while disconnected) is local prep, whose hand-typed rows carry into a
+// fresh host too. Its sheet rows don't: opening any sheet offline leaves one,
+// so they say what this browser looked at, not who the DM wants in the fight.
 // Opening a new table is also the one moment the DM's default policy applies:
 // joining adopts the room's, and reopening keeps the copy the table already
 // made, so a default changed mid-campaign can't reach backwards.
@@ -128,5 +131,15 @@ export function encounterForTable(
   defaults: TableDefaults,
 ): Encounter {
   if (intent.kind === "join" || intent.reopening) return stored;
-  return withTableDefaults(belongsTo ? EMPTY_ENCOUNTER : stored, defaults);
+  return withTableDefaults(
+    belongsTo ? EMPTY_ENCOUNTER : withoutSheets(stored),
+    defaults,
+  );
+}
+
+function withoutSheets(encounter: Encounter): Encounter {
+  const sheets = encounter.participants.filter((p) => p.characterUuid);
+  if (sheets.length === 0) return encounter;
+  if (sheets.length === encounter.participants.length) return EMPTY_ENCOUNTER;
+  return sheets.reduce((rest, p) => removeParticipant(rest, p.id), encounter);
 }
