@@ -23,6 +23,10 @@ export default function BackgroundSaveWarning() {
         : `${names.length} shared characters`;
   const needsAuth = backgroundSaveErrors.some(({ kind }) => kind === "auth");
 
+  const conflicted = backgroundSaveErrors.every(
+    ({ kind }) => kind === "conflict",
+  );
+
   const retry = () => {
     if (!needsAuth) {
       retryBackgroundSaves();
@@ -37,13 +41,17 @@ export default function BackgroundSaveWarning() {
     <div className="share-presence-banner" role="alert">
       <FaTriangleExclamation aria-hidden />
       <span>
-        {needsAuth
-          ? `Google Drive needs you to sign in again before changes your co-editors made to ${who} can be saved.`
-          : `Couldn't save changes your co-editors made to ${who}. They're kept in this tab for now.`}
+        {conflicted
+          ? `Someone else also saved changes to ${who}. Open the sheet to choose which version to keep.`
+          : needsAuth
+            ? `Google Drive needs you to sign in again before changes your co-editors made to ${who} can be saved.`
+            : `Couldn't save changes your co-editors made to ${who}. They're kept in this tab for now.`}
       </span>
-      <button onClick={retry}>
-        {needsAuth ? "Sign in and retry" : "Try again"}
-      </button>
+      {!conflicted && (
+        <button onClick={retry}>
+          {needsAuth ? "Sign in and retry" : "Try again"}
+        </button>
+      )}
     </div>
   );
 }

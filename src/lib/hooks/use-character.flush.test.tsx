@@ -44,6 +44,8 @@ function harness() {
             save,
             load: vi.fn(),
             stageCharacter: vi.fn(),
+            peekCharacter: vi.fn(),
+            holdCharacter: vi.fn(),
             unsynced: new Set(),
             debounceWait: 1000,
             characterLoading: false,

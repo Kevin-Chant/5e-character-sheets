@@ -76,46 +76,62 @@ Three things make holding several real:
    **per-uuid write queue** — each apply is read-modify-write against storage,
    so two edits in one tick would otherwise both read the same copy and the
    second would erase the first, silently, to a file nobody has open to notice.
-   A _joined_ session whose sheet is closed writes nothing on purpose: the host
-   owns that document and folding a peer's edit into our copy is the fork the
-   save gate exists to prevent. Nothing is lost — reopening re-joins and pulls
-   `FULL_SYNC`.
+   A _joined_ session whose sheet is closed never saves — the host owns that
+   document — but for a Drive sheet shared with us it still folds the edit into
+   the copy the sheet will be reopened from (`ownsCopy`).
 
-   Two details the background writer earns by being the path nobody is
-   watching. The open-sheet check is made **on both sides of the storage
-   read**, because a Drive round-trip is long enough to open the sheet during,
-   and a fold written against the copy we read a moment ago would then be
-   beaten by the open sheet's next autosave. And a **failed fold is held, not
-   logged**: the edit is the only copy of that change, the peer who made it was
-   told it landed, and the host would otherwise go on serving the stale copy as
-   authoritative. `backgroundSaveErrors` surfaces that in the nav (with the
-   sign-in click when it's an expired Drive session) and `retryBackgroundSaves`
-   replays what was held.
+   Folding and saving are separate. Folds are chained and immediate; the save
+   behind them writes only the latest state, because a Drive write takes seconds
+   and neither the next edit nor a joiner's `FULL_SYNC` should wait on it. What
+   hasn't been written stays in `unsaved`, surfaced by `backgroundSaveErrors`
+   if a write fails, and is handed to the sheet if it's opened
+   (`claimBackgroundEdits`).
 
-The public API was uuid-keyed throughout all of this (`getRole(uuid)`,
-`broadcast(uuid, …)`, `getParticipants(uuid)`), which is why the change was
-mostly deleting `active?.uuid === uuid` comparisons. `fetchRemoteCharacter` and
-`disconnectRemote` gained the uuid they had been doing without.
+`FULL_SYNC` serves the open sheet when it is this session's and the folded or
+stored copy otherwise, after checking storage for a save made outside the
+session (`refreshStored`). The registration is **awaited, and its failure ends
+the hosting attempt**: the broker rejects a procedure another session already
+holds, which is what a second tab hosting the same character hits.
 
-`FULL_SYNC` serves the open sheet when it is this session's, and that
-character's stored copy otherwise — a host holding several sessions is
-routinely serving a sheet it is not looking at. The answer is checked against
-the uuid that was asked for on the way back in, too. The registration is
-**awaited, and its failure ends the hosting attempt**: the broker rejects a
-procedure another session already holds, which is what a second tab hosting
-the same character hits. Pressing on regardless made that tab a zombie host —
-connected and presence-visible, but unable to answer the one call joiners
-bootstrap through, forever. Failing means staying honestly solo (sibling tabs
-converge over `tab-sync.ts` anyway); on a host _reconnect_ the same rejection
-spends that ladder attempt instead, buying time for the broker to free the
-dead session's registration.
+The joiner's side (`syncFromHost`) never applies an answer if the sheet changed
+while the question was in flight: the answer predates that edit and would roll
+it back. It asks again.
 
-Because the character (and its `dispatch`) live in `CharacterContext`, which
-mounts _below_ this provider, the role hooks (`useHostSharingSession`,
-`useRemoteSharingSession`) hand `dispatch`/`getCharacter` — and the
-`loadStored`/`saveStored` pair the background writer runs on — up through
-`bind(...)` refs each render — the same knot the encounter provider ties with
-its transport handlers.
+The character and its `dispatch` live in `CharacterContext`, below this
+provider, and are handed up through `bind(...)` each render. What's bound must be
+the full dispatcher: the bare reducer's applies a peer's edit without marking the
+sheet unsaved, and a host then shows a change it never writes.
+
+## One writer at a time
+
+The rule everything here serves: **while a host is up, only the host saves.**
+Two writers on one Drive file is what produced refilled ki points and "someone
+else saved" prompts at a table where nobody had. So:
+
+- **The Drive bootstrap is mounted in `root.tsx`, not on the sheet.** On `/play`
+  a player is editing the sheet as much as anyone looking at it.
+- **Joined sessions stay open when another sheet is opened**, so swapping
+  characters doesn't leave and re-enter.
+- **A host that vanishes is noticed.** The broker keeps a realm while anyone is
+  in it, so a DM's reload leaves joiners connected and publishing to nobody. The
+  host answers `HOST_PING`; two misses and the joiner drops the session, saves
+  what it holds, works alone, and goes back to trying to join.
+- **Handing back**: an owner opening a shared sheet, and a host answering a sync,
+  first take up any newer save (`readNewerCopy`).
+- **An earlier state of our own copy isn't a conflict.** Writers alternate over a
+  document they've been sharing live, so an unfamiliar revision is usually a
+  state this tab passed through. The Drive datastore keeps the recent ones
+  (`holdCharacter`) and only refuses a save over content it never held. It also
+  runs one write at a time per character: a second starting before the first
+  learns its revision conflicts with itself.
+
+The list in `useDatastore` is what a sheet is opened from, so `holdCharacter`
+keeps it in step with every edit, whoever saves it.
+
+`session-smoke`'s `drive`, `swap` and `handover` scenarios drive all of this with
+two browsers over `scripts/fake-drive.mjs`. Run scenarios that share a fixture on
+separate sidecars: a realm is named for the character, so in parallel they join
+each other.
 
 ## Layer 1: edit sync (`dispatch`)
 

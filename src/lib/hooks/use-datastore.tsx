@@ -1,4 +1,10 @@
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Character, ImportHint } from "src/lib/types";
 import { UUID } from "crypto";
 import { useDatastoreSelector } from "./use-datastore-selector";
@@ -17,6 +23,12 @@ interface DatastoreContextData {
   // Put a character into the reactive list before any write confirms; marked
   // unsynced until `save` for its uuid succeeds.
   stageCharacter: (character: Character) => void;
+  // The latest known state of a listed character, unsaved edits included.
+  peekCharacter: (uuid: UUID) => Character | undefined;
+  // Records a listed character's latest state without writing it. The list is
+  // what the next sheet is opened from, so it has to keep up with edits that
+  // are saved later, or by somebody else.
+  holdCharacter: (character: Character) => void;
   folders: Folders;
   // Files sheets under a folder, creating it if new; no name unfiles them.
   moveToFolder: (uuids: UUID[], name?: string) => void;
@@ -49,6 +61,8 @@ export const DatastoreContext = React.createContext<DatastoreContextData>({
   ),
   deleteCharacter: missingProvider("deleteCharacter"),
   stageCharacter: missingProvider("stageCharacter"),
+  peekCharacter: () => undefined,
+  holdCharacter: () => {},
   folders: {},
   moveToFolder: missingProvider("moveToFolder"),
   renameFolder: missingProvider("renameFolder"),
@@ -64,9 +78,21 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
   const { datastore } = useDatastoreSelector();
   const [saving, setSaving] = useState(false);
   const [characterLoading, setCharacterLoading] = useState(false);
-  const [localCharacters, setLocalCharacters] = useState<
-    Record<UUID, Character>
-  >({});
+  const [localCharacters, setListState] = useState<Record<UUID, Character>>({});
+  // Leads the state, so an edit can be read back in the tick it was made.
+  const listRef = useRef(localCharacters);
+  const setLocalCharacters = useCallback(
+    (
+      next:
+        | Record<UUID, Character>
+        | ((prev: Record<UUID, Character>) => Record<UUID, Character>),
+    ) => {
+      listRef.current =
+        typeof next === "function" ? next(listRef.current) : next;
+      setListState(listRef.current);
+    },
+    [],
+  );
   const [unsynced, setUnsynced] = useState<Set<UUID>>(new Set());
   const [folders, setFolders] = useState<Folders>({});
   const [loadError, setLoadError] = useState(false);
@@ -92,10 +118,16 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
   const save = async (character: Character) => {
     if (!datastore) return;
     setSaving(true);
+    // Before the write, not after it: by the time a slow one lands, newer edits
+    // may already be in the list.
+    if (listRef.current[character.uuid]) {
+      setLocalCharacters((prev) => ({ ...prev, [character.uuid]: character }));
+    }
     try {
       await datastore.saveToDatastore(character);
-      // Functional update: overlapping saves must not clobber each other via a stale snapshot.
-      setLocalCharacters((prev) => ({ ...prev, [character.uuid]: character }));
+      setLocalCharacters((prev) =>
+        prev[character.uuid] ? prev : { ...prev, [character.uuid]: character },
+      );
       clearUnsynced(character.uuid);
     } finally {
       setSaving(false);
@@ -106,6 +138,18 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
     setLocalCharacters((prev) => ({ ...prev, [character.uuid]: character }));
     markUnsynced(character.uuid);
   };
+
+  const peekCharacter = useCallback((uuid: UUID) => listRef.current[uuid], []);
+
+  const holdCharacter = useCallback(
+    (character: Character) => {
+      const { uuid } = character;
+      if (!listRef.current[uuid] || listRef.current[uuid] === character) return;
+      setLocalCharacters((prev) => ({ ...prev, [uuid]: character }));
+      datastore?.holdCharacter?.(character);
+    },
+    [datastore],
+  );
 
   const load = async (uuid: UUID) => {
     if (datastore) {
@@ -240,6 +284,8 @@ export function DatastoreContextProvider(props: React.PropsWithChildren) {
       importCharacter,
       deleteCharacter,
       stageCharacter,
+      peekCharacter,
+      holdCharacter,
       folders,
       moveToFolder: (uuids: UUID[], name?: string) =>
         changeFolders((current) => fileUnder(current, uuids, name)),

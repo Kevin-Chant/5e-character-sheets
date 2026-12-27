@@ -109,6 +109,7 @@ export function renderWithCharacter(
             persistCharacter: vi.fn(async () => true),
             openSharingSession: vi.fn(),
             closeSharingSession: vi.fn(),
+            refreshFromStorage: vi.fn(),
           }}
         >
           <EncounterContextProvider>

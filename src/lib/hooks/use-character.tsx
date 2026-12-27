@@ -13,14 +13,14 @@ import {
   invertAction,
   isNavigationAction,
   isUpdateAction,
-  loadPersistedCharacter,
   replaceCharacter,
   resetCharacter,
 } from "src/lib/hooks/reducers/actions";
 import { isSaveConflictError, SaveConflictError } from "src/lib/save-conflict";
 import reducer from "src/lib/hooks/reducers/reducer";
-import { Character } from "src/lib/types";
+import { Character, Dispatch } from "src/lib/types";
 import { missingProvider } from "src/lib/missing-provider";
+import { hydrateCharacter } from "src/lib/migrations/hydrate-character";
 import { isDriveAuthError } from "src/lib/google-auth";
 import { writeLastCharacter } from "src/lib/last-character";
 import { readLastDatastore } from "src/lib/last-datastore";
@@ -65,6 +65,9 @@ interface CharacterContextData {
   // `silent` suppresses the failure alert (used by the auto-bootstrap).
   openSharingSession: (options?: { silent?: boolean }) => Promise<void>;
   closeSharingSession: () => void;
+  // Take up a save made elsewhere since we last read this character, unless
+  // there are edits here it would replace.
+  refreshFromStorage: (uuid: UUID) => Promise<void>;
 }
 
 export const CharacterContext = React.createContext<CharacterContextData>({
@@ -84,6 +87,7 @@ export const CharacterContext = React.createContext<CharacterContextData>({
   persistCharacter: missingProvider("persistCharacter", Promise.resolve(false)),
   openSharingSession: missingProvider("openSharingSession"),
   closeSharingSession: missingProvider("closeSharingSession"),
+  refreshFromStorage: async () => {},
 });
 
 export function CharacterContextProvider(props: React.PropsWithChildren) {
@@ -102,32 +106,63 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
   // Bumped on every dispatch so an in-flight async save can tell whether a
   // newer edit landed (the reducer clones, so object identity can't tell).
   const editSeq = useRef(0);
-  const { save, stageCharacter } = useDatastore();
+  const { save, stageCharacter, peekCharacter, holdCharacter } = useDatastore();
   const { datastore } = useDatastoreSelector();
   const { settings } = useSettings();
   const getCharacter = useCallback<() => Character | undefined>(() => {
     return character;
   }, [character]);
 
-  const { broadcast, getRole, isBorrowed } = useSharingSessions();
+  const { broadcast, getRole, isBorrowed, claimBackgroundEdits } =
+    useSharingSessions();
   // Lets the sharing layer keep a session alive for a character this tab isn't
   // looking at (folds arriving edits into storage, serves them to joiners).
-  // Read goes to the raw backend, not `useDatastore`'s `load`, because that
-  // wrapper's `characterLoading` side effect is only correct for a
-  // user-requested load. Write stays `save` so the reactive list/dirty state
-  // stay correct for a background fold.
+  // The list is read first because it holds edits not yet written; past it, the
+  // raw backend rather than `useDatastore`'s `load`, whose `characterLoading`
+  // side effect is only correct for a user-requested load.
   const storage = useMemo(
     () =>
       datastore
         ? {
-            loadStored: (uuid: UUID) => datastore.loadFromDatastore(uuid),
+            loadStored: async (uuid: UUID) =>
+              peekCharacter(uuid) ?? datastore.loadFromDatastore(uuid),
             saveStored: save,
+            holdStored: holdCharacter,
+            refreshStored: (uuid: UUID) => refreshStoredRef.current(uuid),
+            ownsCopy: (uuid: UUID) =>
+              datastore.getShareRole?.(uuid) === "recipient",
+            hydrate: (raw: Character) => {
+              const result = hydrateCharacter(raw);
+              if (result.ok) return result.character;
+              console.error(
+                "Joined character failed validation",
+                result.errors,
+              );
+              return undefined;
+            },
           }
         : undefined,
-    [datastore, save],
+    [datastore, save, peekCharacter, holdCharacter],
+  );
+  const dispatchAndBroadcastRef = useRef<
+    (
+      action: Action,
+      dirtyAction?: boolean,
+      suppressBroadcast?: boolean,
+      record?: boolean,
+    ) => void
+  >(() => {});
+  const refreshStoredRef = useRef<(uuid: UUID) => Promise<void>>(
+    async () => {},
+  );
+  // The full dispatcher, defined below, not the bare reducer's: a co-editor's
+  // edit has to mark the sheet unsaved like any other.
+  const applyFromPeer = useCallback<Dispatch>(
+    (...args) => dispatchAndBroadcastRef.current(...args),
+    [],
   );
   const { startSession, endSession } = useHostSharingSession(
-    dispatch,
+    applyFromPeer,
     getCharacter,
     storage,
   );
@@ -240,6 +275,30 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
   const saveRef = useRef(save);
   saveRef.current = save;
 
+  // Keep the list in step with the open sheet, whoever ends up saving it:
+  // swapping to another sheet and back reopens this one from the list. A sheet
+  // joined by code or borrowed isn't ours, even if we have one like it.
+  const holdOpenRef = useRef((_character: Character) => {});
+  holdOpenRef.current = (open: Character) => {
+    if (
+      persistableRef.current(open.uuid) ||
+      datastore?.getShareRole?.(open.uuid) === "recipient"
+    ) {
+      holdCharacter(open);
+    }
+  };
+  useEffect(() => {
+    if (character) holdOpenRef.current(character);
+  }, [character]);
+
+  // A co-editor's edit that couldn't be saved while this sheet was closed.
+  useEffect(() => {
+    if (character && claimBackgroundEdits(character.uuid)) {
+      setUnsavedChanges(true);
+      persist();
+    }
+  }, [character?.uuid]);
+
   // Force-write the outgoing character before another replaces it, since
   // debounced autosave would otherwise drop edits made inside the debounce
   // window when switching sheets. Only on `load_character`, never
@@ -248,9 +307,16 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
   // those cases would resurrect/cross-write the sheet.
   const flushOutgoing = useCallback(() => {
     const outgoing = characterRef.current;
-    if (!outgoing || !unsavedRef.current) return;
+    if (!outgoing) return;
+    holdOpenRef.current(outgoing);
+    if (!unsavedRef.current) return;
     if (!persistableRef.current(outgoing.uuid)) return;
     saveRef.current(outgoing).catch((error) => {
+      if (isSaveConflictError(error)) {
+        setSaveConflict(error);
+        setSaveError("conflict");
+        return;
+      }
       console.error("Failed to save the character being closed", error);
       setSaveError(isDriveAuthError(error) ? "auth" : "error");
     });
@@ -337,17 +403,44 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
   // the originating tab owns the write to storage; marking dirty here would
   // race two tabs' autosaves over the same file. Forwarding into a live realm
   // is the sessions provider's job, not this one's.
-  const dispatchAndBroadcastRef = useRef(dispatchAndBroadcast);
   dispatchAndBroadcastRef.current = dispatchAndBroadcast;
   useEffect(
     () =>
       subscribeTabEdits((message) => {
-        const open = characterRef.current;
-        if (!open || open.uuid !== message.uuid) return;
-        dispatchAndBroadcastRef.current(message.action, false, true, false);
+        if (characterRef.current?.uuid === message.uuid) {
+          dispatchAndBroadcastRef.current(message.action, false, true, false);
+          return;
+        }
+        // Closed here: keep the copy it would be opened from in step.
+        const listed = peekCharacter(message.uuid);
+        const updated = listed && reducer(listed, message.action);
+        if (updated) holdCharacter(updated);
       }),
-    [],
+    [peekCharacter, holdCharacter],
   );
+
+  refreshStoredRef.current = async (uuid: UUID) => {
+    if (!datastore?.readNewerCopy) return;
+    const isDirty = () =>
+      characterRef.current?.uuid === uuid && unsavedRef.current;
+    if (isDirty()) return;
+    const listed = peekCharacter(uuid);
+    const newer = await datastore.readNewerCopy(uuid).catch((error) => {
+      console.error("Could not check for a newer copy", error);
+      return undefined;
+    });
+    // Edited meanwhile: leave the revision unread, so the save it leads to is
+    // refused and the choice is put to a person.
+    if (!newer || isDirty() || peekCharacter(uuid) !== listed) return;
+    datastore.acceptRemoteRevision?.(uuid, newer.revision);
+    const action = replaceCharacter(newer.character);
+    if (characterRef.current?.uuid === uuid) {
+      dispatchAndBroadcastRef.current(action, false, false, false);
+    } else {
+      holdCharacter(newer.character);
+      broadcast(uuid, action, false);
+    }
+  };
 
   // Undo/redo replay a recorded action (broadcasting to peers) without
   // recording a new entry; the moved entry crosses between the two stacks.
@@ -381,16 +474,21 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
       if (choice === "mine") {
         persist();
       } else {
-        stageCharacter(saveConflict.theirs);
+        holdCharacter(saveConflict.theirs);
+        // Broadcast, unlike a load: anyone co-editing has the version just
+        // turned down.
         if (characterRef.current?.uuid === saveConflict.uuid) {
           dispatchAndBroadcast(
-            loadPersistedCharacter(saveConflict.theirs),
+            replaceCharacter(saveConflict.theirs),
+            false,
+            false,
             false,
           );
         }
+        setUnsavedChanges(false);
       }
     },
-    [saveConflict, datastore, persist, stageCharacter, dispatchAndBroadcast],
+    [saveConflict, datastore, persist, holdCharacter, dispatchAndBroadcast],
   );
 
   // Cmd/Ctrl+S saves; Cmd/Ctrl+Z undoes; Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y redoes.
@@ -471,6 +569,11 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
     endSessionRef.current();
   }, []);
 
+  const refreshFromStorage = useCallback(
+    (uuid: UUID) => refreshStoredRef.current(uuid),
+    [],
+  );
+
   const providerData = React.useMemo(
     () => ({
       character,
@@ -489,6 +592,7 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
       persistCharacter,
       openSharingSession,
       closeSharingSession,
+      refreshFromStorage,
     }),
     [
       character,
@@ -506,6 +610,7 @@ export function CharacterContextProvider(props: React.PropsWithChildren) {
       persistCharacter,
       openSharingSession,
       closeSharingSession,
+      refreshFromStorage,
     ],
   );
 

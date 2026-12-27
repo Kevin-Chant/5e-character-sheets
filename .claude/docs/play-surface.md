@@ -1433,6 +1433,16 @@ A DM brings sheets without opening any, so `/play` had to learn to render
 without a character — the rail works, everything below it doesn't, because
 everything below it is a view of a character.
 
+### Playing more than one character
+
+`character-switcher.tsx` sits above the player's zones: a tab per character of
+theirs in the order, and a menu for the rest of their sheets. When the turn
+reaches one that isn't open it **asks** ("It's Bex's turn. Swap to Bex") rather
+than swapping, because the turn often passes while a roll or a reaction on the
+first character is unfinished. Only rows this browser holds, or that a closed tab
+of its left behind, prompt; a sheet the DM or another player is holding doesn't.
+The zones are keyed by character so a half-typed amount can't follow the swap.
+
 ### Participant ownership follows the open sheet
 
 `addParticipant` is a no-op on a duplicate id and `claimParticipant` transfers

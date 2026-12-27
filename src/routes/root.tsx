@@ -36,6 +36,8 @@ import { useRollMode } from "src/lib/hooks/use-roll-mode";
 import { useSettings } from "src/lib/hooks/use-settings";
 import { useSettingsPanel } from "src/lib/hooks/use-settings-panel";
 import { useSharingSessions } from "src/lib/hooks/use-sharing-session";
+import DriveLiveSessionBootstrap from "src/components/drive-live-session-bootstrap";
+import SaveConflictBanner from "src/components/save-conflict-banner";
 import FolderGroups from "src/components/folder-groups";
 import Modal from "src/components/modal";
 import Spinner from "src/components/spinner";
@@ -482,6 +484,8 @@ export default function Root() {
       {shareModalOpen && (
         <ShareModal onClose={() => setShareModalOpen(false)} />
       )}
+      <DriveLiveSessionBootstrap />
+      <SaveConflictBanner />
       <BackgroundSaveWarning />
       <SessionEndedNotice />
       <div className="flex">

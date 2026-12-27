@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { Link, Navigate } from "react-router-dom";
 import classNames from "classnames";
 import { FaCampground, FaFileLines } from "react-icons/fa6";
@@ -27,6 +27,7 @@ import RollModal from "src/components/roll-modal";
 import Select from "src/components/select";
 import ActionBoard from "./action-board";
 import CallStack from "./call-cards";
+import CharacterSwitcher from "./character-switcher";
 import DmBoard from "./dm-board";
 import InitiativeRail from "./initiative-rail";
 import PlayVitals from "./play-vitals";
@@ -104,6 +105,7 @@ export default function PlaySurface() {
             {isDm && !rejoin.rejoining && <SessionBar />}
             <RejoinBanner rejoin={rejoin} />
             <InitiativeRail variant={isDm ? "dm" : "player"} />
+            {!isDm && <CharacterSwitcher />}
             {isDm ? (
               <DmBoard />
             ) : (
@@ -111,7 +113,9 @@ export default function PlaySurface() {
                 className={classNames("play-zones", { "off-turn": offTurn })}
               >
                 {character ? (
-                  <>
+                  // Keyed: a half-typed amount or a chosen target belongs to
+                  // the character it was meant for.
+                  <Fragment key={character.uuid}>
                     <section className="zone-you">
                       <header className="play-header">
                         <TurnEconomy turn={turn} />
@@ -134,7 +138,7 @@ export default function PlaySurface() {
                       <TargetStrip />
                       <ActionBoard turn={turn} />
                     </section>
-                  </>
+                  </Fragment>
                 ) : (
                   <div className="play-no-sheet">
                     {/* The pickup and assignment offers render as call cards

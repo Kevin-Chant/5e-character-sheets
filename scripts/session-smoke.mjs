@@ -15,7 +15,7 @@
 //   --only <name>     run one scenario: gameplay | editing | reload | dmboard |
 //                     pickup | assign | initiative | damage | table | rejoin |
 //                     multisession |
-//                     agent |
+//                     agent | drive | swap | handover | bank |
 //                     dmreturn | dropout | tabledropout | deploy | invite
 //   --headed          show the browsers
 //   --slow <ms>       slow motion, for watching a failure happen
@@ -24,6 +24,7 @@
 //
 // House rule: never sleep, always wait for a named condition, so a failure
 // says which step didn't happen.
+import { createFakeDrive } from "./fake-drive.mjs";
 import { readFileSync, mkdirSync } from "fs";
 import { execFile } from "child_process";
 import { randomUUID } from "crypto";
@@ -211,6 +212,70 @@ async function openClient(browser, fixture, label, extraFixtures = [], mutate) {
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
   await untilVisible(page, '[aria-label="Session code or invite link"]');
   return { page, character, label, name: character.name };
+}
+
+// A browser signed in to the shared fake Drive as `user`.
+async function openDriveClient(browser, drive, user) {
+  const ctx = await browser.newContext();
+  await drive.install(ctx, user);
+  await ctx.addInitScript((sidecar) => {
+    localStorage.setItem(
+      "dndcharactersheets_settings",
+      JSON.stringify({ liveEditHost: sidecar }),
+    );
+  }, SIDECAR);
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => {
+    failures += 1;
+    console.log(`  ✗ [${user}] page crashed: ${e.message}`);
+  });
+  if (process.env.SMOKE_LOG)
+    page.on("console", (m) => console.log(`  [${user}] ${m.text()}`));
+  return { page, label: user };
+}
+
+// Two sheets the DM owns on Drive and has shared with a player, each with one
+// ki point to spend.
+function driveCast() {
+  const drive = createFakeDrive();
+  const base = JSON.parse(
+    readFileSync(join(FIXTURES, "martial-fighter.json"), "utf8"),
+  );
+  const sheet = (name) => ({
+    ...structuredClone(base),
+    uuid: randomUUID(),
+    name,
+    limitedUseAbilities: [
+      {
+        info: { title: "Ki", titleFormulas: [] },
+        maxUses: 1,
+        recharge: "Short Rest",
+        expended: 0,
+      },
+    ],
+  });
+  const sheets = [sheet("Ari"), sheet("Bex")];
+  const ids = sheets.map((c) => drive.share(c, "dm", ["player"]));
+  return { drive, sheets, ids };
+}
+
+const kiSpent = (c) =>
+  c.limitedUseAbilities.find((a) => a.info.title === "Ki").expended;
+
+// Swap sheets through the drawer.
+async function openSheet({ page }, c) {
+  await page.click('[title="Characters"]');
+  await page.click(`#sidebar .character-list a[href="/sheet/${c.uuid}"]`);
+  await untilPath(page, `/sheet/${c.uuid}`);
+}
+
+const flurry = ({ page }) =>
+  page.locator('.play-zones button:text-is("Flurry of Blows")').first();
+
+async function rename(page, name) {
+  await page.locator(".character-info-header .display-value").first().click();
+  await page.locator(".modal-content input").first().fill(name);
+  await page.click('.modal-content button:has-text("Save")');
 }
 
 // Start a game, optionally bringing sheets. Resolves once on /play with a
@@ -1328,6 +1393,239 @@ const scenarios = {
     await untilVisible(dm.page, ".dm-empty");
     check("last table's monsters stay behind", await roster(dm.page), []);
 
+    return [dm, player];
+  },
+
+  // The DM owns two Drive sheets and hosts both; one player runs both of them
+  // at the table, swapping between them.
+  async drive(browser) {
+    const { drive, sheets, ids } = driveCast();
+    const [ari, bex] = sheets;
+    const dm = await openDriveClient(browser, drive, "dm");
+    const player = await openDriveClient(browser, drive, "player");
+    const swapTo = async (c) => {
+      await openSheet(player, c);
+      await player.page.click('[aria-label="Play"]');
+      await untilVisible(player.page, ".play-zones");
+    };
+    const noConflicts = async (when) => {
+      for (const client of [dm, player])
+        check(
+          `${client.label} is asked nothing ${when}`,
+          await client.page.locator("text=Someone else saved").count(),
+          0,
+        );
+    };
+
+    await dm.page.goto(`${BASE}/sheet/${ari.uuid}`);
+    await untilText(dm.page, "Ari");
+    await dm.page.waitForTimeout(1500);
+    await openSheet(dm, bex);
+    await dm.page.waitForTimeout(1500);
+
+    // Off the sheet, where a DM spends the evening.
+    await dm.page.click('[aria-label="Play"]');
+    await untilPath(dm.page, "/play");
+
+    await player.page.goto(`${BASE}/sheet/${ari.uuid}`);
+    await untilText(player.page, "Ari");
+    await player.page.waitForTimeout(2500);
+
+    // Spend on the board, not the sheet.
+    await swapTo(ari);
+    await flurry(player).click();
+    await player.page.waitForTimeout(3500);
+    await swapTo(bex);
+    await flurry(player).click();
+    await player.page.waitForTimeout(3500);
+    await swapTo(ari);
+    await player.page.waitForTimeout(2500);
+    check(
+      "Ari's spent ki stays spent",
+      await flurry(player).isDisabled(),
+      true,
+    );
+    await swapTo(bex);
+    await player.page.waitForTimeout(2500);
+    check(
+      "Bex's spent ki stays spent",
+      await flurry(player).isDisabled(),
+      true,
+    );
+    await noConflicts("after the player's spending");
+
+    // The DM edits a sheet the player has touched, and still has their change.
+    await openSheet(dm, ari);
+    await dm.page.waitForTimeout(1500);
+    await rename(dm.page, "Ari the Bold");
+    await dm.page.waitForTimeout(3500);
+    await noConflicts("after the DM edits");
+    await openSheet(player, ari);
+    await untilText(player.page, "Ari the Bold");
+    await player.page.waitForTimeout(1500);
+
+    const [savedAri, savedBex] = ids.map(drive.read);
+    check("Drive has the DM's edit", savedAri.name, "Ari the Bold");
+    check("and Ari's spend beside it", kiSpent(savedAri), 1);
+    check("and Bex's", kiSpent(savedBex), 1);
+
+    return [dm, player];
+  },
+
+  // One player running two characters at a table, swapping on the board.
+  async swap(browser) {
+    const { drive, sheets, ids } = driveCast();
+    const [ari, bex] = sheets;
+    const dm = await openDriveClient(browser, drive, "dm");
+    const player = await openDriveClient(browser, drive, "player");
+    for (const c of [ari, bex]) {
+      if (c === ari) await dm.page.goto(`${BASE}/sheet/${c.uuid}`);
+      else await openSheet(dm, c);
+      await untilText(dm.page, c.name);
+      await dm.page.waitForTimeout(1200);
+    }
+    await dm.page.click('[title^="Home"]');
+    const code = await startGame(dm);
+
+    await player.page.goto(BASE);
+    await joinGame(player, code, "Ari");
+    await flurry(player).click();
+    await choose(player.page, "Play another of your characters", "Bex");
+    await untilRoster(dm.page, ["Ari", "Bex"]);
+    check(
+      "the board follows the swap",
+      await flurry(player).isDisabled(),
+      false,
+    );
+    await flurry(player).click();
+    const tab = (name) =>
+      player.page.locator(".character-tab", { hasText: name });
+    for (const name of ["Ari", "Bex", "Ari", "Bex", "Ari"]) {
+      await tab(name).click();
+      await untilVisible(
+        player.page,
+        `.character-tab.open:has-text("${name}")`,
+      );
+      check(
+        `${name}'s ki is still spent`,
+        await flurry(player).isDisabled(),
+        true,
+      );
+    }
+    for (let i = 0; i < 20 && !ids.every((id) => kiSpent(drive.read(id))); i++)
+      await player.page.waitForTimeout(500);
+    check(
+      "both are saved",
+      ids.map((id) => kiSpent(drive.read(id))),
+      [1, 1],
+    );
+    check(
+      "by the DM alone",
+      [...new Set(drive.writes.slice(-2).map((w) => w.by))],
+      ["dm"],
+    );
+    for (const client of [dm, player])
+      check(
+        `${client.label} was asked nothing`,
+        await client.page.locator("text=Someone else saved").count(),
+        0,
+      );
+    // Told when the turn reaches the one that isn't open.
+    const openTab = () =>
+      player.page.locator(".character-tab.open span").first().textContent();
+    const prompt = player.page.locator(".turn-prompt");
+    const swapPrompt = async (name) => {
+      await untilVisible(player.page, `.turn-prompt:has-text("${name}")`);
+      check("the turn doesn't move her by itself", await openTab(), was);
+    };
+    const nextTurn = () => dm.page.click('button:has-text("Next turn")');
+    await dm.page.click("text=Start combat");
+    await untilVisible(player.page, ".character-tab.acting");
+    if (await prompt.count()) await prompt.locator(".btn-primary").click();
+    await untilVisible(player.page, ".character-tab.open.acting");
+
+    let was = await openTab();
+    const other = was === "Ari" ? "Bex" : "Ari";
+    await nextTurn();
+    await swapPrompt(other);
+    if (SHOTS)
+      await player.page.screenshot({ path: join(SHOTS, "turn-prompt.png") });
+    await prompt.locator(".btn-primary").click();
+    await untilVisible(player.page, `.character-tab.open:has-text("${other}")`);
+    check("swapping answers the prompt", await prompt.count(), 0);
+
+    const first = was;
+    was = other;
+    await nextTurn();
+    await swapPrompt(first);
+    await player.page.click('[aria-label="Not now"]');
+    check(
+      "or it can be waved off",
+      [await prompt.count(), await openTab()],
+      [0, other],
+    );
+    await nextTurn();
+    await nextTurn();
+    await swapPrompt(first);
+
+    return [dm, player];
+  },
+
+  // The DM's tab goes away and comes back. Nobody tells the player, whose
+  // socket is fine; they have to notice, save for themselves, and hand over.
+  async handover(browser) {
+    const { drive, sheets, ids } = driveCast();
+    const [ari, bex] = sheets;
+    const dm = await openDriveClient(browser, drive, "dm");
+    const player = await openDriveClient(browser, drive, "player");
+    for (const c of [ari, bex]) {
+      if (c === ari) await dm.page.goto(`${BASE}/sheet/${c.uuid}`);
+      else await openSheet(dm, c);
+      await untilText(dm.page, c.name);
+      await dm.page.waitForTimeout(1200);
+    }
+    await player.page.goto(`${BASE}/sheet/${bex.uuid}`);
+    await untilText(player.page, "Bex");
+    await player.page.waitForTimeout(2000);
+    await openSheet(player, ari);
+    await player.page.waitForTimeout(1500);
+
+    await dm.page.goto(BASE);
+    await player.page.click('[aria-label="Play"]');
+    await flurry(player).click();
+    // Switched away before anyone has noticed the DM is gone.
+    await openSheet(player, bex);
+    await player.page.click('[aria-label="Play"]');
+    await flurry(player).click();
+
+    const landed = async (id) => {
+      for (let i = 0; i < 60 && !kiSpent(drive.read(id)); i++)
+        await player.page.waitForTimeout(500);
+      return kiSpent(drive.read(id));
+    };
+    const spent = await Promise.all(ids.map(landed));
+    check("both spends are saved with no DM there", spent, [1, 1]);
+
+    await dm.page.goto(`${BASE}/sheet/${bex.uuid}`);
+    await untilText(dm.page, "Bex");
+    await dm.page.waitForTimeout(1500);
+    await rename(dm.page, "Bex Returns");
+    await dm.page.waitForTimeout(3000);
+    const saved = drive.read(ids[1]);
+    check(
+      "the DM comes back to it",
+      [saved.name, kiSpent(saved)],
+      ["Bex Returns", 1],
+    );
+    await openSheet(player, ari);
+    await openSheet(player, bex);
+    await untilText(player.page, "Bex Returns");
+    for (const client of [dm, player])
+      check(
+        `${client.label} was asked nothing`,
+        await client.page.locator("text=Someone else saved").count(),
+        0,
+      );
     return [dm, player];
   },
 

@@ -188,6 +188,59 @@ describe("conflict guard on shared documents", () => {
     await GoogleDriveDatastore.saveToDatastore(mine);
     expect(updateFile).toHaveBeenCalled();
   });
+
+  it("doesn't mistake an earlier state of our own copy for someone else's", async () => {
+    await setup();
+    // A live session: each state passes through here, and the other side saves
+    // one of them.
+    const synced = { ...characterNamed("Mine"), currHp: 1 };
+    const latest = { ...characterNamed("Mine"), currHp: 2 };
+    GoogleDriveDatastore.holdCharacter!(synced);
+    GoogleDriveDatastore.holdCharacter!(latest);
+    vi.mocked(getHeadRevision).mockResolvedValue("rev9");
+    vi.mocked(getFileContents).mockResolvedValue(JSON.stringify(synced));
+    vi.mocked(updateFile).mockResolvedValue("rev10");
+
+    expect(await GoogleDriveDatastore.readNewerCopy!(UUID_A)).toBeUndefined();
+    await GoogleDriveDatastore.saveToDatastore(latest);
+    expect(updateFile).toHaveBeenCalledWith("f1", JSON.stringify(latest));
+  });
+
+  it("offers a save made elsewhere, without adopting it", async () => {
+    const mine = await setup();
+    vi.mocked(getHeadRevision).mockResolvedValue("rev9");
+    vi.mocked(getFileContents).mockResolvedValue(
+      JSON.stringify(characterNamed("Theirs")),
+    );
+    const newer = await GoogleDriveDatastore.readNewerCopy!(UUID_A);
+    expect(newer).toMatchObject({
+      revision: "rev9",
+      character: { name: "Theirs" },
+    });
+    await expect(GoogleDriveDatastore.saveToDatastore(mine)).rejects.toThrow();
+  });
+
+  it("doesn't conflict with its own save still in flight", async () => {
+    const mine = await setup();
+    let head = "rev1";
+    let content = "";
+    vi.mocked(getHeadRevision).mockImplementation(async () => head);
+    vi.mocked(getFileContents).mockImplementation(async () => content);
+    vi.mocked(updateFile).mockImplementation(async (_id, body) => {
+      // Landed on Drive some time before we hear which revision it made.
+      content = body;
+      head = `${head}+`;
+      const made = head;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return made;
+    });
+    await Promise.all(
+      [1, 2, 3].map((currHp) =>
+        GoogleDriveDatastore.saveToDatastore({ ...mine, currHp }),
+      ),
+    );
+    expect(JSON.parse(content).currHp).toBe(3);
+  });
 });
 
 describe("folders", () => {

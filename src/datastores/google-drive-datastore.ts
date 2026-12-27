@@ -1,4 +1,5 @@
 import { UUID } from "crypto";
+import isEqual from "lodash/isEqual";
 import { defaultCharacter } from "src/lib/data/default-data";
 import {
   createFile,
@@ -48,6 +49,9 @@ interface KnownFile {
   // write; a remote revision that differs means someone else saved since.
   // Untracked for private appData files, which have exactly one writer.
   headRev?: string;
+  // The revision our cached content came from. Trails `headRev` when a sibling
+  // tab saved: its revision reaches us, its content only as edits.
+  contentRev?: string;
 }
 
 // Shared documents this user imported (via the Picker) but didn't create;
@@ -91,8 +95,32 @@ const recordRevision = (uuid: UUID, headRev: string | undefined) => {
   const known = knownFiles[uuid];
   if (!known || !headRev) return;
   known.headRev = headRev;
+  known.contentRev = headRev;
   revChannel?.postMessage({ uuid, headRev });
 };
+
+// States this tab has held, newest last. A live session hands the same document
+// between writers — a joiner who drops out saves for itself, the host saves
+// what the joiner sent — so an unfamiliar revision is often just an earlier
+// state of the very copy we're holding.
+const HISTORY_LIMIT = 40;
+let history: Record<UUID, Character[]> = {};
+
+const holdCharacter = (character: Character) => {
+  const { uuid } = character;
+  if (!knownFiles[uuid]) return;
+  localCache[uuid] = character;
+  if (!knownFiles[uuid].shared) return;
+  const states = history[uuid] ?? [];
+  if (states[states.length - 1] === character) return;
+  history[uuid] = [...states.slice(-(HISTORY_LIMIT - 1)), character];
+};
+
+// Stored copies have been through JSON, which drops undefined fields.
+const hasHeld = (uuid: UUID, stored: unknown) =>
+  (history[uuid] ?? []).some((state) =>
+    isEqual(JSON.parse(JSON.stringify(state)), stored),
+  );
 
 const parseImportedIndex = async (fileId: string): Promise<ImportedIndex> => {
   const contents = await getFileContents(fileId);
@@ -173,6 +201,7 @@ const discoverDriveFiles = async (): Promise<DriveDiscovery> => {
         shared: true,
         name: file.name,
         headRev: file.headRevisionId,
+        contentRev: file.headRevisionId,
       };
     }
   }
@@ -237,7 +266,7 @@ const readThroughCache = async (uuid: UUID): Promise<Character | undefined> => {
     console.error("Drive file", fileId, "could not be loaded", result.errors);
     return;
   }
-  localCache[uuid] = result.character;
+  holdCharacter(result.character);
   // Best-effort: the importer may only have read access to a shared document.
   if (result.migrated) {
     try {
@@ -256,21 +285,55 @@ const readThroughCache = async (uuid: UUID): Promise<Character | undefined> => {
 // unreadable — the caller then overwrites rather than refusing blind, since a
 // refusal with nothing to choose between is just a broken save.
 const readRemoteCopy = async (
+  uuid: UUID,
   fileId: string,
-): Promise<Character | undefined> => {
+): Promise<{ character: Character; held: boolean } | undefined> => {
   const contents = await getFileContents(fileId);
   if (!contents) return undefined;
   try {
-    const result = hydrateCharacter(JSON.parse(contents));
-    return result.ok ? result.character : undefined;
+    const raw = JSON.parse(contents);
+    // Matched as written, before hydrating can add to it.
+    const held = hasHeld(uuid, raw);
+    const result = hydrateCharacter(raw);
+    return result.ok ? { character: result.character, held } : undefined;
   } catch (err) {
     console.error("Conflicting Drive copy could not be read", err);
     return undefined;
   }
 };
 
+const readNewerCopy = async (uuid: UUID) => {
+  // Our own write in flight would read as somebody else's.
+  await writes[uuid];
+  const known = knownFiles[uuid];
+  if (!known?.shared) return undefined;
+  const revision = await getHeadRevision(known.fileId);
+  if (!revision || revision === known.contentRev) return undefined;
+  const remote = await readRemoteCopy(uuid, known.fileId);
+  if (!remote) return undefined;
+  if (remote.held) {
+    recordRevision(uuid, revision);
+    return undefined;
+  }
+  return { character: remote.character, revision };
+};
+
+// One write at a time per character. A second save starting before the first
+// has recorded its revision would find the document moved and call it a
+// conflict.
+let writes: Record<UUID, Promise<void>> = {};
+
+const queueWrite = (character: Character): Promise<void> => {
+  const { uuid } = character;
+  localCache[uuid] = character;
+  holdCharacter(character);
+  const previous = writes[uuid] ?? Promise.resolve();
+  const write = previous.then(() => writeThroughCache(character));
+  writes[uuid] = write.catch(() => {});
+  return write;
+};
+
 const writeThroughCache = async (character: Character) => {
-  localCache[character.uuid] = character;
   let known = knownFiles[character.uuid];
   if (!known) {
     // New characters start private in the appDataFolder.
@@ -285,9 +348,13 @@ const writeThroughCache = async (character: Character) => {
   if (known.shared && known.headRev) {
     const remoteRev = await getHeadRevision(known.fileId);
     if (remoteRev && remoteRev !== known.headRev) {
-      const theirs = await readRemoteCopy(known.fileId);
-      if (theirs) {
-        throw new SaveConflictError(character.uuid, theirs, remoteRev);
+      const theirs = await readRemoteCopy(character.uuid, known.fileId);
+      if (theirs && !theirs.held) {
+        throw new SaveConflictError(
+          character.uuid,
+          theirs.character,
+          remoteRev,
+        );
       }
     }
   }
@@ -308,6 +375,7 @@ const writeThroughCache = async (character: Character) => {
 // Promotes a private appData character into a first-class, shareable My
 // Drive document; the private copy is removed.
 const promoteCharacter = async (uuid: UUID) => {
+  await writes[uuid];
   const character = localCache[uuid] ?? (await readThroughCache(uuid));
   if (!character) {
     throw new Error("Could not find the character to promote.");
@@ -322,6 +390,7 @@ const promoteCharacter = async (uuid: UUID) => {
   const headRev = await updateFile(fileId, JSON.stringify(character));
   knownFiles[uuid] = { fileId, shared: true, name };
   recordRevision(uuid, headRev);
+  holdCharacter(character);
 
   if (previous && !previous.shared) {
     await deleteFile(previous.fileId);
@@ -433,13 +502,14 @@ const importSharedCharacter = async (
     }
     const character = result.character;
     const uuid = character.uuid;
-    localCache[uuid] = character;
     knownFiles[uuid] = {
       fileId: file.id,
       shared: true,
       name: file.name,
       headRev,
+      contentRev: headRev,
     };
+    holdCharacter(character);
     importedIndex[uuid] = { fileId: file.id, name: file.name };
     imported = character;
   }
@@ -493,6 +563,8 @@ const GoogleDriveDatastore: Datastore = {
     // These caches are module-level and outlive sign-out/account switches;
     // reset them or a second sign-in would list/write the previous account's cache.
     knownFiles = {};
+    history = {};
+    writes = {};
     importedIndex = {};
     importedIndexFileId = undefined;
     folders = {};
@@ -511,7 +583,9 @@ const GoogleDriveDatastore: Datastore = {
     );
     await Promise.all([...promises, filing]);
   },
-  saveToDatastore: writeThroughCache,
+  saveToDatastore: queueWrite,
+  holdCharacter,
+  readNewerCopy,
   loadFromDatastore: readThroughCache,
   listEntriesInDatastore: (): Character[] => {
     return Object.values(localCache);
@@ -551,7 +625,7 @@ const GoogleDriveDatastore: Datastore = {
   createCharacter: async () => {
     const newDefaultCharacter = structuredClone(defaultCharacter);
     newDefaultCharacter.uuid = randomUUID();
-    await writeThroughCache(newDefaultCharacter);
+    await queueWrite(newDefaultCharacter);
     return newDefaultCharacter;
   },
   isShared: (uuid: UUID) => !!knownFiles[uuid]?.shared,

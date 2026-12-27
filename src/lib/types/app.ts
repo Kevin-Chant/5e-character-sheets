@@ -47,9 +47,20 @@ export interface Datastore {
   // Adopt `revision` as the base for the next write — the resolution arm of
   // a save the store refused with a `SaveConflictError`.
   acceptRemoteRevision?: (uuid: UUID, revision: string) => void;
+  // What storage holds now, when that is something this tab has never held.
+  // Changes nothing: the caller adopts the revision if it uses the copy.
+  readNewerCopy?: (uuid: UUID) => Promise<RemoteCopy | undefined>;
+  // The state this tab holds for a character, saved or not. A stored copy
+  // matching one is our own past, not somebody else's edit.
+  holdCharacter?: (character: Character) => void;
   // `hint` names the file an import link was for, letting the store skip the
   // picker if already imported. Returns undefined if nothing was picked.
   importSharedCharacter?: (hint?: ImportHint) => Promise<Character | undefined>;
+}
+
+export interface RemoteCopy {
+  character: Character;
+  revision: string;
 }
 
 // Backend-neutral: the Drive permission id is opaque to the UI.

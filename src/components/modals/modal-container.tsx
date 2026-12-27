@@ -104,6 +104,7 @@ export default function ModalContainer({
     persistCharacter: async () => true,
     openSharingSession: async () => {},
     closeSharingSession: () => {},
+    refreshFromStorage: async () => {},
   };
   return (
     <SaveContext.Provider value={{ saveData, commit }}>

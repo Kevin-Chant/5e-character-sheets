@@ -24,6 +24,8 @@ import {
 import { PresenceEntry } from "src/lib/realm/presence";
 import { realmForCharacter } from "src/lib/session-codes";
 import { publishTabEdit, subscribeTabEdits } from "src/lib/tab-sync";
+import isEqual from "lodash/isEqual";
+import { isSaveConflictError } from "src/lib/save-conflict";
 import { isDriveAuthError } from "src/lib/google-auth";
 import reducer from "./reducers/reducer";
 
@@ -43,6 +45,8 @@ const BASE_APPNAME = "net.dndcharactersheets";
 export const SessionEvent = {
   DISPATCH: BASE_APPNAME + ".dispatch",
   FULL_SYNC: BASE_APPNAME + ".fullsync",
+  // Answered by the host and nobody else — see `hostIsGone`.
+  HOST_PING: BASE_APPNAME + ".hostping",
   CLOSE_SESSION: BASE_APPNAME + ".closesession",
   PRESENCE: BASE_APPNAME + ".presence",
   LEAVE: BASE_APPNAME + ".leave",
@@ -91,6 +95,31 @@ export const TOPIC_FOR: Record<SharingMessage["kind"], string> = {
 const samePresence = (a: SharingPresence, b: SharingPresence) =>
   a.name === b.name && a.color === b.color && a.field === b.field;
 
+// The broker keeps a realm for as long as anyone is in it, so a host whose tab
+// closed leaves joiners connected, publishing edits nobody will save. Two
+// misses in a row, because a host getting itself back after a blip is
+// unregistered for a moment too.
+const HOST_CHECK_MS = 6_000;
+const HOST_MISSES = 2;
+
+// Only the broker saying nobody holds the procedure counts; a slow or failed
+// call says nothing about the host.
+async function hostIsGone(
+  realm: RealmInstance<SharingMessage["kind"]>,
+): Promise<boolean> {
+  try {
+    await realm.call(SessionEvent.HOST_PING);
+    return false;
+  } catch (error) {
+    const reason = (error as { error?: unknown } | undefined)?.error ?? error;
+    // nightlife-rabbit says "registration" where the WAMP spec says "procedure".
+    return /no_such_(registration|procedure)/.test(String(reason));
+  }
+}
+
+const SYNC_ATTEMPTS = 8;
+const SYNC_RETRY_MS = 300;
+
 const IDENTITY_STORAGE_KEY = "live-edit-identity";
 const PRESENCE_PALETTE = [
   "#ef4444",
@@ -127,6 +156,16 @@ interface SessionBindings {
   // without opening it.
   loadStored?: (uuid: UUID) => Promise<Character | undefined>;
   saveStored?: (character: Character) => Promise<void>;
+  // Records a closed sheet's latest state where opening it will find it.
+  holdStored?: (character: Character) => void;
+  // Picks up a save made outside the session (a joiner who was on their own
+  // for a while) before we speak for the document.
+  refreshStored?: (uuid: UUID) => Promise<void>;
+  // Whether a joined sheet is also a document of ours — a Drive file shared
+  // with us — so that losing the session doesn't mean losing the sheet.
+  ownsCopy?: (uuid: UUID) => boolean;
+  // Validates and migrates a sheet that arrived over the wire.
+  hydrate?: (raw: Character) => Character | undefined;
 }
 
 interface SharingSessionsContextData {
@@ -158,8 +197,12 @@ interface SharingSessionsContextData {
   reconnecting: boolean;
   // Characters whose background fold-and-save failed (a peer edited a sheet
   // we host but aren't looking at, and the write didn't land).
-  backgroundSaveErrors: { uuid: UUID; kind: "auth" | "error" }[];
+  backgroundSaveErrors: { uuid: UUID; kind: "auth" | "error" | "conflict" }[];
   retryBackgroundSaves: () => void;
+  claimBackgroundEdits: (uuid: UUID) => boolean;
+  // Times a joined sheet of ours has lost its host. See `ownsCopy`.
+  timesLost: (uuid: UUID) => number;
+  syncFromHost: (uuid: UUID) => Promise<void>;
   // Joined sessions that ended from the other side (host closed the realm, or
   // the reconnect campaign gave up). Drives the nav banner; a name is only
   // known when the sheet was on screen when it ended.
@@ -170,6 +213,7 @@ interface SharingSessionsContextData {
   hostSession: () => Promise<void>;
   joinCharacterSession: (uuid: UUID) => Promise<void>;
   fetchRemoteCharacter: (uuid: UUID) => Promise<Character | undefined>;
+  hostAnswers: (uuid: UUID) => Promise<boolean>;
   disconnectRemote: (uuid: UUID) => void;
 }
 
@@ -181,6 +225,9 @@ export const SharingSessionsContext =
     reconnecting: false,
     backgroundSaveErrors: [],
     retryBackgroundSaves: () => {},
+    claimBackgroundEdits: () => false,
+    timesLost: () => 0,
+    syncFromHost: async () => {},
     endedSessionNotices: [],
     dismissEndedSession: () => {},
     broadcast: () => {},
@@ -199,6 +246,7 @@ export const SharingSessionsContext =
     hostSession: async () => {},
     joinCharacterSession: async () => {},
     fetchRemoteCharacter: async () => undefined,
+    hostAnswers: async () => true,
     disconnectRemote: () => {},
   });
 
@@ -275,37 +323,83 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     getCharacter: () => undefined,
     loadStored: async () => undefined,
     saveStored: async () => {},
+    holdStored: () => {},
+    refreshStored: async () => {},
+    ownsCopy: () => false,
+    hydrate: (raw) => raw,
   });
 
-  // Edits for a character this browser isn't looking at. Queued and chained
-  // per uuid (not just called) so two edits in the same tick don't both
-  // read-modify-write storage and clobber each other; different characters
-  // still run in parallel.
-  const backgroundWrites = useRef(new Map<UUID, Promise<void>>());
-  // Edits whose fold-and-save failed, by character, oldest first — held
-  // rather than logged since they're the only copy of that change. Capped so
-  // a sheet nobody can write to has bounded memory cost.
-  const MAX_HELD_EDITS = 100;
-  const failedEdits = useRef(
-    new Map<UUID, { action: Action; dirtyAction?: boolean }[]>(),
-  );
+  // Edits for a character this browser isn't looking at. Folding is chained per
+  // uuid so two edits in one tick don't both start from the same copy. Saving
+  // runs behind it and only ever writes the latest state: a Drive write takes
+  // seconds, and neither the next edit nor a joiner asking for the sheet
+  // should wait on it.
+  const folds = useRef(new Map<UUID, Promise<void>>());
+  // Folded states not yet confirmed written, by character.
+  const unsaved = useRef(new Map<UUID, Character>());
+  const saving = useRef(new Set<UUID>());
   const [backgroundErrors, setBackgroundErrors] = useState<
-    Record<UUID, "auth" | "error">
+    Record<UUID, "auth" | "error" | "conflict">
   >({});
+  const clearBackgroundError = useCallback((uuid: UUID) => {
+    setBackgroundErrors((prev) => {
+      if (!(uuid in prev)) return prev;
+      const rest = { ...prev };
+      delete rest[uuid];
+      return rest;
+    });
+  }, []);
+
+  const saveInBackground = useCallback(
+    async (uuid: UUID) => {
+      if (saving.current.has(uuid)) return;
+      saving.current.add(uuid);
+      try {
+        for (;;) {
+          const pending = unsaved.current.get(uuid);
+          if (!pending) break;
+          // Opened since: what's on screen is newer than what we folded.
+          const open = bindingsRef.current.getCharacter();
+          await bindingsRef.current.saveStored(
+            open?.uuid === uuid ? open : pending,
+          );
+          if (unsaved.current.get(uuid) === pending) {
+            unsaved.current.delete(uuid);
+          }
+        }
+        clearBackgroundError(uuid);
+      } catch (error) {
+        // Left in `unsaved` rather than logged: it's the only copy of a change
+        // whose author was told it landed.
+        console.error("Background save failed for", uuid, error);
+        setBackgroundErrors((prev) => ({
+          ...prev,
+          [uuid]: isDriveAuthError(error)
+            ? "auth"
+            : isSaveConflictError(error)
+              ? "conflict"
+              : "error",
+        }));
+      } finally {
+        saving.current.delete(uuid);
+      }
+    },
+    [clearBackgroundError],
+  );
+
   const applyBackgroundEdit = useCallback(
-    (uuid: UUID, message: { action: Action; dirtyAction?: boolean }) => {
-      const previous = backgroundWrites.current.get(uuid) ?? Promise.resolve();
+    (
+      uuid: UUID,
+      message: { action: Action; dirtyAction?: boolean },
+      role: SessionRole,
+    ) => {
+      const previous = folds.current.get(uuid) ?? Promise.resolve();
       const next = previous
         .then(async () => {
-          // Sheet may have opened while queued — check inside the chain, not
-          // before it, and defer to the ordinary dispatch path if so.
-          if (bindingsRef.current.getCharacter()?.uuid === uuid) {
-            applyRemoteEdit(bindingsRef.current.dispatch, message, uuid);
-            return;
-          }
-          const stored = await bindingsRef.current.loadStored(uuid);
-          // Re-check after the (possibly Drive) round trip — it may have
-          // opened during the load, making `stored` stale.
+          const stored =
+            unsaved.current.get(uuid) ??
+            (await bindingsRef.current.loadStored(uuid));
+          // Checked after the read, which is long enough to open the sheet in.
           if (bindingsRef.current.getCharacter()?.uuid === uuid) {
             applyRemoteEdit(bindingsRef.current.dispatch, message, uuid);
             return;
@@ -313,45 +407,35 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
           if (!stored) return;
           const updated = reducer(stored, message.action);
           if (!updated) return;
-          await bindingsRef.current.saveStored(updated);
-          // A write that lands retires whatever the last one failed with.
-          failedEdits.current.delete(uuid);
-          setBackgroundErrors((prev) => {
-            if (!(uuid in prev)) return prev;
-            const rest = { ...prev };
-            delete rest[uuid];
-            return rest;
-          });
+          bindingsRef.current.holdStored(updated);
+          // A joiner keeps up with a closed sheet but never writes it: the
+          // host owns the document.
+          if (role !== "host") return;
+          unsaved.current.set(uuid, updated);
+          void saveInBackground(uuid);
         })
         .catch((error) => {
-          // Don't let a failed write poison the chain for later edits — the
-          // next one reads storage fresh.
           console.error("Background edit failed for", uuid, error);
-          const held = failedEdits.current.get(uuid) ?? [];
-          failedEdits.current.set(uuid, [
-            ...held.slice(-(MAX_HELD_EDITS - 1)),
-            message,
-          ]);
-          setBackgroundErrors((prev) => ({
-            ...prev,
-            [uuid]: isDriveAuthError(error) ? "auth" : "error",
-          }));
         });
-      backgroundWrites.current.set(uuid, next);
+      folds.current.set(uuid, next);
     },
-    [],
+    [saveInBackground],
   );
 
-  // Replay held edits in order, per character. Clear first: a retry that
-  // fails again re-sets the flag from the same failure path.
   const retryBackgroundSaves = useCallback(() => {
-    const held = failedEdits.current;
-    failedEdits.current = new Map();
-    setBackgroundErrors({});
-    for (const [uuid, edits] of held) {
-      for (const edit of edits) applyBackgroundEdit(uuid, edit);
-    }
-  }, [applyBackgroundEdit]);
+    for (const uuid of unsaved.current.keys()) void saveInBackground(uuid);
+  }, [saveInBackground]);
+
+  // Hands a closed sheet's unwritten edits to the sheet now that it's open,
+  // whose own save path can ask about a conflict. True if there were any.
+  const claimBackgroundEdits = useCallback(
+    (uuid: UUID) => {
+      const had = unsaved.current.delete(uuid);
+      clearBackgroundError(uuid);
+      return had;
+    },
+    [clearBackgroundError],
+  );
 
   // Late-bound so the transport's handlers, which are built before these
   // exist, can reach the current ones. The same knot the encounter provider
@@ -363,7 +447,11 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     async () => {},
   );
   const applyBackgroundEditRef = useRef<
-    (uuid: UUID, message: { action: Action; dirtyAction?: boolean }) => void
+    (
+      uuid: UUID,
+      message: { action: Action; dirtyAction?: boolean },
+      role: SessionRole,
+    ) => void
   >(() => {});
 
   // Forget a session and tear it down. Idempotent — a session already
@@ -440,6 +528,9 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
   const [endedSessions, setEndedSessions] = useState<
     { uuid: UUID; name?: string }[]
   >([]);
+  // How many times each sheet has been left on its own, so whoever is keeping it
+  // connected notices the second time as well as the first.
+  const [lostSessions, setLostSessions] = useState<Record<UUID, number>>({});
   const dismissEndedSession = useCallback((uuid: UUID) => {
     setEndedSessions((prev) => prev.filter((n) => n.uuid !== uuid));
   }, []);
@@ -451,6 +542,26 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
   const endedRemotely = useCallback(
     (session: Session) => {
       dropSession(session);
+      // Still our document: carry on alone, saving for ourselves again.
+      if (bindingsRef.current.ownsCopy(session.uuid)) {
+        setLostSessions((prev) => ({
+          ...prev,
+          [session.uuid]: (prev[session.uuid] ?? 0) + 1,
+        }));
+        // The host may have gone before saving our last edits. The open sheet
+        // saves itself (see the Drive bootstrap); a closed one has only us.
+        const { uuid } = session;
+        if (bindingsRef.current.getCharacter()?.uuid !== uuid) {
+          void Promise.resolve(folds.current.get(uuid))
+            .then(() => bindingsRef.current.loadStored(uuid))
+            .then((held) => {
+              if (!held) return;
+              unsaved.current.set(uuid, held);
+              return saveInBackground(uuid);
+            });
+        }
+        return;
+      }
       const open = bindingsRef.current.getCharacter();
       const name = open?.uuid === session.uuid ? open.name : undefined;
       if (open?.uuid === session.uuid) {
@@ -461,7 +572,7 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
         { uuid: session.uuid, name },
       ]);
     },
-    [dropSession],
+    [dropSession, saveInBackground],
   );
 
   applyBackgroundEditRef.current = applyBackgroundEdit;
@@ -472,15 +583,17 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
         // Re-check the uuid: the broker is unauthenticated, so a hand-rolled
         // message naming another character would otherwise be applied to it.
         if (message.uuid !== session.uuid) return;
-        // Open sheet: apply via reducer. Host, sheet not open: fold into
-        // storage. Joined session, sheet not open: drop it — the host owns
-        // that document, and folding here would fork it; reopening re-joins
-        // and pulls FULL_SYNC.
+        // Open sheet: apply via reducer. Closed: fold into the copy it will be
+        // reopened from, which only the host also saves. A sheet joined by
+        // code has no such copy, and its edits are dropped.
         const open = bindingsRef.current.getCharacter();
         if (open?.uuid === message.uuid) {
           applyRemoteEdit(bindingsRef.current.dispatch, message, open.uuid);
-        } else if (session.role === "host") {
-          applyBackgroundEditRef.current(message.uuid, message);
+        } else if (
+          session.role === "host" ||
+          bindingsRef.current.ownsCopy(message.uuid)
+        ) {
+          applyBackgroundEditRef.current(message.uuid, message, session.role);
         }
         // Forward to sibling tabs, tagged "remote" so none re-publishes it
         // back into the realm it came from (see tab-sync.ts).
@@ -562,35 +675,16 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
         // broker can reject a name a stale registration (ours or a sibling
         // tab's) still holds — that spends this attempt, ladder continues.
         try {
-          await session.realm.register(SessionEvent.FULL_SYNC, () =>
-            serveSyncRef.current(session),
-          );
+          await serveRealmRef.current(session);
         } catch {
           session.realm.close();
           continue;
         }
       } else {
-        // Pull the host's current state (queued edits were already flushed by
-        // `connect`). Check both `fresh.uuid` (host answered the right
-        // character) and the open sheet's uuid (we're still looking at it) —
-        // a session outlives the sheet that opened it, so only the second
-        // check would let this replace an unrelated open sheet.
+        // Pull the host's current state; queued edits were already flushed by
+        // `connect`.
         try {
-          const fresh = (await session.realm.call(SessionEvent.FULL_SYNC)) as
-            | Character
-            | undefined;
-          const open = bindingsRef.current.getCharacter();
-          if (
-            fresh &&
-            fresh.uuid === session.uuid &&
-            open?.uuid === fresh.uuid
-          ) {
-            bindingsRef.current.dispatch(
-              loadPersistedCharacter(fresh),
-              false,
-              true,
-            );
-          }
+          await syncFromHostRef.current(session.uuid);
         } catch {
           // Connected but no answer — next edit keeps us in step regardless.
         }
@@ -610,17 +704,88 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     }
   };
 
+  // Bring a joined sheet in step with the host. The host's answer is only good
+  // for the moment it was asked: an edit made here while it was in flight would
+  // be rolled back by it, so ask again rather than apply it.
+  const syncFromHostRef = useRef(async (uuid: UUID): Promise<void> => {
+    for (let attempt = 0; attempt < SYNC_ATTEMPTS; attempt++) {
+      const session = sessionsRef.current.get(uuid);
+      if (session?.role !== "remote") return;
+      const before = bindingsRef.current.getCharacter();
+      const fresh = (await session.realm.call(SessionEvent.FULL_SYNC)) as
+        | Character
+        | undefined;
+      if (!fresh || fresh.uuid !== uuid) return;
+      const valid = bindingsRef.current.hydrate(fresh);
+      if (!valid) return;
+      const open = bindingsRef.current.getCharacter();
+      if (open?.uuid !== uuid) {
+        if (bindingsRef.current.ownsCopy(uuid)) {
+          bindingsRef.current.holdStored(valid);
+        }
+        return;
+      }
+      if (open === before) {
+        if (!isEqual(open, valid)) {
+          bindingsRef.current.dispatch(
+            loadPersistedCharacter(valid),
+            false,
+            true,
+          );
+        }
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, SYNC_RETRY_MS));
+    }
+  });
+
   // What FULL_SYNC serves: the open sheet if it's this session's character,
   // otherwise the stored copy (the host may be serving a character it isn't
   // looking at).
   const serveSyncRef = useRef(async (session: Session) => {
+    if (!unsaved.current.has(session.uuid)) {
+      await bindingsRef.current.refreshStored(session.uuid);
+    }
+    // The asker's last edit can arrive in the same breath as the question;
+    // give React a frame to have applied it.
+    await new Promise((resolve) => setTimeout(resolve, 30));
     const open = bindingsRef.current.getCharacter();
     if (open?.uuid === session.uuid) return open;
-    // Wait on the same per-uuid chain as the writes so a sync never reads a
-    // stored copy mid-fold.
-    await backgroundWrites.current.get(session.uuid);
-    return bindingsRef.current.loadStored(session.uuid);
+    await folds.current.get(session.uuid);
+    return (
+      unsaved.current.get(session.uuid) ??
+      bindingsRef.current.loadStored(session.uuid)
+    );
   });
+
+  const serveRealmRef = useRef(async (session: Session) => {
+    await session.realm.register(SessionEvent.FULL_SYNC, () =>
+      serveSyncRef.current(session),
+    );
+    await session.realm.register(SessionEvent.HOST_PING, () => true);
+  });
+
+  // Notice a host that left without a word. Only for sheets we can save
+  // ourselves; a sheet joined by code has nowhere else to go.
+  const endedRemotelyRef = useRef(endedRemotely);
+  endedRemotelyRef.current = endedRemotely;
+  useEffect(() => {
+    const misses = new WeakMap<Session, number>();
+    const timer = setInterval(() => {
+      for (const session of sessionsRef.current.values()) {
+        if (session.role !== "remote") continue;
+        if (!bindingsRef.current.ownsCopy(session.uuid)) continue;
+        if (session.realm.getSnapshot().status !== "connected") continue;
+        void hostIsGone(session.realm).then((gone) => {
+          if (sessionsRef.current.get(session.uuid) !== session) return;
+          const missed = gone ? (misses.get(session) ?? 0) + 1 : 0;
+          misses.set(session, missed);
+          if (missed >= HOST_MISSES) endedRemotelyRef.current(session);
+        });
+      }
+    }, HOST_CHECK_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   // Keep each session's presence in step with its transport and re-announce
   // on change. Runs every render; cheap since the payload is compared first.
@@ -742,9 +907,7 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     // holds — a second tab hosting the same character. Fail rather than
     // become a zombie host that can't answer joiners.
     try {
-      await session.realm.register(SessionEvent.FULL_SYNC, () =>
-        serveSyncRef.current(session),
-      );
+      await serveRealmRef.current(session);
     } catch {
       dropSession(session);
       throw new Error(
@@ -795,6 +958,13 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
     },
     [],
   );
+
+  // Whether someone is actually hosting the realm we just joined; it can be open
+  // with only other joiners in it.
+  const hostAnswers = useCallback(async (uuid: UUID): Promise<boolean> => {
+    const session = sessionsRef.current.get(uuid);
+    return !!session && !(await hostIsGone(session.realm));
+  }, []);
 
   // A joiner bowing out on purpose — "keep editing solo". No notice, no
   // character reset: the copy on screen is exactly what they chose to keep.
@@ -894,6 +1064,9 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
         ([uuid, kind]) => ({ uuid: uuid as UUID, kind }),
       ),
       retryBackgroundSaves,
+      claimBackgroundEdits,
+      timesLost: (uuid) => lostSessions[uuid] ?? 0,
+      syncFromHost: syncFromHostRef.current,
       endedSessionNotices: endedSessions,
       dismissEndedSession,
       teardownSession,
@@ -905,10 +1078,16 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
           bindingsRef.current.loadStored = bindings.loadStored;
         if (bindings.saveStored)
           bindingsRef.current.saveStored = bindings.saveStored;
+        if (bindings.holdStored)
+          bindingsRef.current.holdStored = bindings.holdStored;
+        if (bindings.refreshStored)
+          bindingsRef.current.refreshStored = bindings.refreshStored;
+        if (bindings.ownsCopy) bindingsRef.current.ownsCopy = bindings.ownsCopy;
       },
       hostSession,
       joinCharacterSession,
       fetchRemoteCharacter,
+      hostAnswers,
       disconnectRemote,
     }),
     [
@@ -916,6 +1095,8 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
       broadcast,
       backgroundErrors,
       retryBackgroundSaves,
+      claimBackgroundEdits,
+      lostSessions,
       endedSessions,
       dismissEndedSession,
       defaultIdentity,
@@ -927,6 +1108,7 @@ export function SharingSessionsContextProvider(props: React.PropsWithChildren) {
       hostSession,
       joinCharacterSession,
       fetchRemoteCharacter,
+      hostAnswers,
       disconnectRemote,
       bump,
       // Not read above; forces the memo to rebuild (see note on `tick`).
@@ -966,10 +1148,7 @@ export function applyRemoteEdit(
 export function useHostSharingSession(
   dispatch: Dispatch,
   getCharacter: () => Character | undefined,
-  storage?: {
-    loadStored: (uuid: UUID) => Promise<Character | undefined>;
-    saveStored: (character: Character) => Promise<void>;
-  },
+  storage?: Omit<SessionBindings, "dispatch" | "getCharacter">,
 ) {
   const { bind, hostSession, teardownSession } = useSharingSessions();
   // Re-bound every render so the provider always applies edits/syncs against

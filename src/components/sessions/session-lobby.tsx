@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { FaGoogleDrive, FaLaptop } from "react-icons/fa6";
 import { Link, useLocation } from "react-router-dom";
+import GoogleDriveDatastore from "src/datastores/google-drive-datastore";
 import LocalDatastore from "src/datastores/local-datastore";
 import FolderGroups from "src/components/folder-groups";
 import FolderSelect from "src/components/folder-select";
 import Spinner from "src/components/spinner";
+import { ensureDriveToken } from "src/lib/google-auth";
 import { useDatastore } from "src/lib/hooks/use-datastore";
 import { useDatastoreSelector } from "src/lib/hooks/use-datastore-selector";
 import { attachedFolder, folderNames } from "src/lib/folders";
@@ -148,8 +150,15 @@ export default function SessionLobby({
   // An invite link doesn't route through home, so a deep link can land here
   // with no datastore selected even though local was already chosen.
   useEffect(() => {
-    if (!datastore && readLastDatastore() === "local") {
+    if (datastore) return;
+    const mode = readLastDatastore();
+    if (mode === "local") {
       setDatastore(LocalDatastore);
+    } else if (mode === "drive") {
+      // Only if it resumes without asking; the button below is the click.
+      void ensureDriveToken().then((ok) => {
+        if (ok) setDatastore(GoogleDriveDatastore);
+      });
     }
   }, [datastore, setDatastore]);
 

@@ -197,4 +197,27 @@ describe("DatastoreContextProvider", () => {
     console_.mockRestore();
     alert_.mockRestore();
   });
+
+  it("doesn't let a slow save put an older state back in the list", async () => {
+    const before = makeCharacter("5-5-5-5-5", "Before");
+    const local = makeDatastore("local", [before]);
+    let land!: () => void;
+    local.datastore.saveToDatastore = vi.fn(
+      () => new Promise<void>((resolve) => (land = resolve)),
+    );
+    render(<Harness initial={local.datastore} />);
+    await act(async () => local.release());
+
+    let saved!: Promise<void>;
+    act(() => {
+      saved = context.save({ ...before, name: "Saving" });
+    });
+    act(() => context.holdCharacter({ ...before, name: "Edited since" }));
+    await act(async () => {
+      land();
+      await saved;
+    });
+    expect(names()).toBe("Edited since");
+    expect(context.peekCharacter(before.uuid)?.name).toBe("Edited since");
+  });
 });

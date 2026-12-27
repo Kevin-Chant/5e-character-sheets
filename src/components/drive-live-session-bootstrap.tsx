@@ -1,14 +1,10 @@
 import { useEffect, useRef } from "react";
+import { UUID } from "crypto";
 import { useCharacter } from "src/lib/hooks/use-character";
 import { useDatastoreSelector } from "src/lib/hooks/use-datastore-selector";
-import {
-  useRemoteSharingSession,
-  useSharingSessions,
-} from "src/lib/hooks/use-sharing-session";
+import { useSharingSessions } from "src/lib/hooks/use-sharing-session";
 import { useSettings } from "src/lib/hooks/use-settings";
 import { useConfirm } from "src/lib/hooks/confirm/confirm.hooks";
-import { loadPersistedCharacter } from "src/lib/hooks/reducers/actions";
-import { hydrateCharacter } from "src/lib/migrations/hydrate-character";
 import { backoffDelayMs, RECONNECT_JITTER } from "src/lib/realm/backoff";
 
 // How long a recipient waits between join attempts while the owner isn't
@@ -19,112 +15,144 @@ const JOIN_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000];
 // Auto-connects both sides of a shared Google Drive character into one live
 // session. Realm = character uuid. "owner" auto-hosts; "recipient" auto-joins,
 // retrying until the owner comes online. Renders nothing.
+//
+// Mounted above the routes: a player at the table is editing this sheet as much
+// as one looking at it, and outside the session they'd be a second writer the
+// host doesn't know about. For the same reason a joined session stays open when
+// another sheet is opened.
 export default function DriveLiveSessionBootstrap() {
-  const { character, dispatch, openSharingSession, unsavedChanges } =
-    useCharacter();
+  const {
+    character,
+    openSharingSession,
+    unsavedChanges,
+    persistCharacter,
+    refreshFromStorage,
+  } = useCharacter();
   const { datastore } = useDatastoreSelector();
-  const { getRole } = useSharingSessions();
-  const { joinSession, getCharacter, disconnect } =
-    useRemoteSharingSession(dispatch);
+  const {
+    getRole,
+    timesLost,
+    joinCharacterSession,
+    syncFromHost,
+    hostAnswers,
+    disconnectRemote,
+  } = useSharingSessions();
   const { settings } = useSettings();
   const { show } = useConfirm();
 
   const uuid = character?.uuid;
   const shareRole = uuid ? datastore?.getShareRole?.(uuid) : undefined;
   const autoEnabled = settings.autoLiveSession;
+  const lost = uuid ? timesLost(uuid) : 0;
 
-  // Characters already auto-acted on, so we don't re-host after opt-out or fire twice.
+  // Characters already auto-hosted, so an opt-out isn't undone.
   const handledRef = useRef<Set<string>>(new Set());
-  // Latest unsavedChanges, readable synchronously inside the async join flow.
-  const unsavedRef = useRef(unsavedChanges);
-  unsavedRef.current = unsavedChanges;
-  // Which sheet is open now, for the deferred confirm below (can outlive the character it was raised for).
-  const openUuidRef = useRef(uuid);
-  openUuidRef.current = uuid;
+  const joinedRef = useRef<Set<UUID>>(new Set());
+  // Read inside the async flows below, which outlive the render they began in.
+  const live = useRef({ character, unsavedChanges, getRole });
+  live.current = { character, unsavedChanges, getRole };
 
+  const seen = useRef({ uuid, lost });
   useEffect(() => {
-    if (!uuid || !autoEnabled || !shareRole) return;
-    // A character joined remotely is host-owned — never re-host it.
-    if (getRole(uuid) === "remote") return;
-
-    if (shareRole === "owner") {
-      // Host once; if the sidecar is unreachable we stay solo quietly.
-      if (getRole(uuid) || handledRef.current.has(uuid)) return;
-      handledRef.current.add(uuid);
-      openSharingSession({ silent: true });
-      return;
-    }
-
-    // Recipient: poll until the owner's realm exists, then pull their character.
+    const lostWhileOpen =
+      seen.current.uuid === uuid && lost > seen.current.lost;
+    seen.current = { uuid, lost };
+    if (!uuid || !shareRole) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
 
-    const applyJoined = async () => {
-      const hostCharacter = await getCharacter(uuid);
-      if (cancelled || !hostCharacter) return;
-      const result = hydrateCharacter(hostCharacter);
-      if (!result.ok) {
-        console.error("Joined character failed validation", result.errors);
-        return;
-      }
-      // Re-checked when it runs, not when offered: the confirm below waits on
-      // a human and the open sheet can change meanwhile. `cancelled` only
-      // covers the effect unmounting, hence the separate openUuidRef check.
-      const load = () => {
-        if (cancelled || openUuidRef.current !== uuid) return;
-        dispatch(loadPersistedCharacter(result.character));
-      };
-      // Joining replaces the in-memory character; confirm first if we made
-      // solo edits while the owner was offline.
-      if (unsavedRef.current) {
-        show({
-          title: "Rejoin live session?",
-          subtitle:
-            "The owner is online. Joining will replace your unsaved local changes with their copy.",
-          confirmText: "Rejoin",
-          cancelText: "Keep editing solo",
-          type: "warning",
-          onConfirm: load,
-          onCancel: () => disconnect(uuid),
-        });
-      } else {
-        load();
-      }
+    const saveOwnEdits = async () => {
+      const { character: open, unsavedChanges: dirty } = live.current;
+      if (open?.uuid !== uuid || !dirty) return true;
+      return persistCharacter(open);
     };
 
-    const attempt = async () => {
+    const host = async () => {
+      if (live.current.getRole(uuid)) return;
+      // The recipient may have been saving on their own since we last looked.
+      await refreshFromStorage(uuid);
+      if (cancelled || !autoEnabled) return;
+      if (live.current.getRole(uuid) || handledRef.current.has(uuid)) return;
+      handledRef.current.add(uuid);
+      // If the sidecar is unreachable we stay solo quietly.
+      openSharingSession({ silent: true });
+    };
+
+    const join = async () => {
+      if (cancelled) return;
+      // Written first, so the host picks these up when it answers us.
+      const saved = await saveOwnEdits();
       if (cancelled) return;
       try {
-        await joinSession(uuid);
-        // The join can resolve after this effect tore down (character switched
-        // mid-flight); getRole scopes the disconnect to our uuid so a session
-        // opened meanwhile is left alone.
-        if (cancelled) {
-          if (getRole(uuid) === "remote") disconnect(uuid);
-          return;
+        await joinCharacterSession(uuid);
+        if (!(await hostAnswers(uuid))) {
+          disconnectRemote(uuid);
+          throw new Error("Nobody is hosting this character.");
         }
-        await applyJoined();
       } catch {
-        // Owner isn't online yet (realm not open) — retry quietly.
+        // Owner isn't online yet (realm not open): work alone, and try again.
+        await refreshFromStorage(uuid);
+        // Edits made while the attempt was pending were held back from saving.
+        await saveOwnEdits();
         if (!cancelled) {
           timer = setTimeout(
-            attempt,
+            join,
             backoffDelayMs(attempts++, JOIN_BACKOFF_MS, RECONNECT_JITTER),
           );
         }
+        return;
       }
+      joinedRef.current.add(uuid);
+      const sync = () =>
+        syncFromHost(uuid).catch((error) =>
+          console.warn("Joined, but the host didn't answer", error),
+        );
+      if (saved) {
+        await sync();
+        return;
+      }
+      show({
+        title: "Rejoin live session?",
+        subtitle:
+          "The owner is online. Joining will replace your unsaved local changes with their copy.",
+        confirmText: "Rejoin",
+        cancelText: "Keep editing solo",
+        type: "warning",
+        onConfirm: sync,
+        onCancel: () => disconnectRemote(uuid),
+      });
     };
-    attempt();
+
+    if (shareRole === "owner") {
+      void host();
+    } else if (live.current.getRole(uuid) === "remote") {
+      // Kept up with in the background; this covers anything that slipped by.
+      void syncFromHost(uuid).catch(() => {});
+    } else if (autoEnabled) {
+      // The host may have gone before saving our last edits, and we hold them.
+      const open = live.current.character;
+      if (lostWhileOpen && open) void persistCharacter(open).then(join);
+      else void join();
+    } else {
+      void refreshFromStorage(uuid);
+    }
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      // Leave the owner's session when switching away or unmounting.
-      if (getRole(uuid) === "remote") disconnect(uuid);
     };
-    // Deps intentionally limited to uuid/shareRole/autoEnabled (exhaustive-deps is off).
-  }, [uuid, shareRole, autoEnabled]);
+    // Deps intentionally limited (exhaustive-deps is off).
+  }, [uuid, shareRole, autoEnabled, lost]);
+
+  // Joined sheets belong to the account they were joined from.
+  useEffect(() => {
+    const joined = joinedRef.current;
+    return () => {
+      for (const id of joined) disconnectRemote(id);
+      joined.clear();
+    };
+  }, [datastore, autoEnabled]);
 
   return null;
 }

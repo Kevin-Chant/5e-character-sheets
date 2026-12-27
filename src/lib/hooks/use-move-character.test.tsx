@@ -63,6 +63,7 @@ function renderHook({
     persistCharacter: vi.fn(async () => true),
     openSharingSession: vi.fn(),
     closeSharingSession: vi.fn(),
+    refreshFromStorage: vi.fn(),
   };
   render(
     <MemoryRouter initialEntries={["/sheet"]}>

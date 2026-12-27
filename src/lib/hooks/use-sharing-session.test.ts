@@ -9,6 +9,7 @@ import {
   useRemoteSharingSession,
   useSharingSessions,
 } from "./use-sharing-session";
+import { defaultCharacter } from "src/lib/data/default-data";
 import type { Character } from "src/lib/types";
 import { PROTOCOL_VERSION } from "src/lib/realm/envelope";
 
@@ -56,10 +57,8 @@ const useJoinerWithOpenSheet = (
   openUuid: UUID | undefined,
 ) => {
   const sessions = useSharingSessions();
-  sessions.bind({
-    getCharacter: () =>
-      openUuid ? ({ uuid: openUuid } as Character) : undefined,
-  });
+  const open = openUuid ? ({ uuid: openUuid } as Character) : undefined;
+  sessions.bind({ getCharacter: () => open });
   return {
     ...useRemoteSharingSession(dispatch as never),
     notices: sessions.endedSessionNotices,
@@ -235,7 +234,11 @@ describe("a joiner's reconnect", () => {
       { wrapper },
     );
 
-    await reconnectWith(result, { uuid: UUID_A, name: "Theirs" } as Character);
+    await reconnectWith(result, {
+      ...defaultCharacter,
+      uuid: UUID_A,
+      name: "Theirs",
+    } as Character);
 
     expect(dispatch).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "load_character" }),
@@ -253,7 +256,11 @@ describe("a joiner's reconnect", () => {
       { wrapper },
     );
 
-    await reconnectWith(result, { uuid: UUID_A, name: "Theirs" } as Character);
+    await reconnectWith(result, {
+      ...defaultCharacter,
+      uuid: UUID_A,
+      name: "Theirs",
+    } as Character);
 
     expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
